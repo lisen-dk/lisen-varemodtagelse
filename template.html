@@ -203,7 +203,6 @@ td.thumb{width:48px;padding-right:0}
 .po-tbl .po-id{font-family:var(--mono);font-size:11.5px;color:var(--ink3);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .po-tbl td.num{white-space:nowrap}
 .po-tbl .po-id a{color:inherit}
-.po-tbl tr.kladde td{background:color-mix(in srgb,var(--panel2) 70%,transparent)}
 .po-tbl tr.aendret td{background:color-mix(in srgb,var(--today-bg) 70%,transparent)}
 .po-tbl .note{font-size:12.5px;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .fremdrift{display:flex;flex-direction:column;gap:4px;min-width:110px}
@@ -659,7 +658,7 @@ let redigerer = null;          // PO-id, hvis datoen er ved at blive rettet
 let redigerFejl = '';
 let gemmer = false;
 const kr = n => nf(n) + ' kr';
-const apFiltre = {alle:'Alle', presell:'Med presell', solgt:'Solgt på presell', forsinket:'Forsinkede', kladder:'Kladder'};
+const apFiltre = {alle:'Alle', presell:'Med presell', solgt:'Solgt på presell', forsinket:'Forsinkede'};
 state.apFilter = 'alle';
 state.apSort = {k:'dato', dir:1};
 
@@ -678,13 +677,13 @@ function datoFelt(p){
 function visAllePO(){
   const q = state.q, f = state.apFilter;
   let v = AP.filter(p => (!q || p.soeg.includes(q)) &&
-    (f==='alle' || (f==='presell' && p.ps>0) || (f==='solgt' && p.solgt>0) || (f==='kladder' && p.kladde) || (f==='forsinket' && !p.kladde && spand(p.dato)==='late')));
+    (f==='alle' || (f==='presell' && p.ps>0) || (f==='solgt' && p.solgt>0) || (f==='forsinket' && spand(p.dato)==='late')));
   const {k, dir} = state.apSort;
   v.sort((a,b)=>{ const A=a[k], B=b[k]; const c = typeof A==='number' ? A-B : String(A).localeCompare(String(B),'da'); return (c || a.dato.localeCompare(b.dato) || a.id-b.id)*dir; });
   const sum = (arr,key) => arr.reduce((a,p)=>a+p[key],0);
-  const aabne = AP.filter(p=>!p.kladde);
+  const aabne = AP;
   const kort = '<div class="flyt-sum">'+
-    '<div class="hoved"><b class="num">'+nf(aabne.length)+'</b><span>åbne PO\'er'+(AP.length>aabne.length?' + '+(AP.length-aabne.length)+' kladder':'')+'</span></div>'+
+    '<div class="hoved"><b class="num">'+nf(aabne.length)+'</b><span>åbne PO\'er</span></div>'+
     '<div><b class="num">'+nf(sum(aabne,'mangler'))+'</b><span>stk mangler at blive leveret</span></div>'+
     '<div><b class="num">'+nf(sum(aabne,'ps'))+'</b><span>stk er lagt på presell</span></div>'+
     '<div><b class="num">'+nf(sum(aabne,'solgt'))+'</b><span>stk er solgt på presell</span></div>'+
@@ -693,13 +692,13 @@ function visAllePO(){
   const th = (key,label,r) => '<th class="'+(r?'r':'')+'"><button data-ap-sort="'+key+'">'+label+(k===key?(dir>0?' ↑':' ↓'):'')+'</button></th>';
   const raekke = p => {
     const pct = x => p.bestilt_stk ? (x/p.bestilt_stk*100) : 0;
-    return '<tr class="'+(p.kladde?'kladde':'')+(aendrede.has(p.id)?' aendret':'')+'">'+
+    return '<tr class="'+(aendrede.has(p.id)?'aendret':'')+'">'+
       '<td><div class="lev-celle">'+tn(p.img)+'<div><div class="lev-navn">'+esc(p.lev||'Ukendt leverandør')+'</div>'+
         (p.maerker.length && (p.maerker.length>1 || p.maerker[0].toLowerCase()!==(p.lev||'').toLowerCase())?'<div class="brands">'+esc(p.maerker.slice(0,4).join(', '))+(p.maerker.length>4?' …':'')+'</div>':'')+
         '<div class="po-id" title="'+esc(p.ref)+'"><a href="'+SP_PO(p.id)+'" target="_blank" rel="noopener">PO '+p.id+'</a>'+(p.ref?' · '+esc(p.ref):'')+'</div></div></div></td>'+
       '<td class="num">'+(p.bestilt?kortDato(p.bestilt):'–')+'</td>'+
       '<td>'+datoFelt(p)+'</td>'+
-      '<td>'+(p.kladde?'<span class="badge b-wait">Kladde</span>':'<span class="badge b-later">Bestilt</span>')+
+      '<td><span class="badge b-later">Bestilt</span>'+
         (p.godkendt?' <span class="badge b-today">Godkendt</span>':'')+(p.under?'<div class="sku" style="margin-top:4px">'+nf(p.under)+' under modtagelse</div>':'')+'</td>'+
       '<td><div class="fremdrift"><span class="num">'+nf(p.modtaget)+' / '+nf(p.bestilt_stk)+' stk</span>'+
         '<div class="bar"><i class="m" style="width:'+pct(p.modtaget)+'%"></i><i class="u" style="width:'+pct(p.under)+'%"></i></div>'+

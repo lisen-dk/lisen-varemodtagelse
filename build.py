@@ -119,8 +119,9 @@ def sp_sider(path, maks=60):
 def hent_po():
     if TEST_DIR:
         return json.load(open(os.path.join(TEST_DIR, "po.json")))
-    # 1 = kladde, 2 = åben (bestilt hos leverandøren)
-    return sp_sider("/purchaseorder/list?state=1,2&pageSize=300")
+    # 2 = åben (bestilt hos leverandøren). Kladder (state 1) er ikke bestilt endnu
+    # og kommer derfor slet ikke med i dashboardet.
+    return sp_sider("/purchaseorder/list?state=2&pageSize=300")
 
 
 # Åbne ordrer: alt andet end Pakket (5) og Annulleret (6).
@@ -1525,7 +1526,7 @@ def main():
     global PACKSHOT
     PACKSHOT = hent_packshots()
     raw_po = hent_po()
-    log(f"SmartPack: {len(raw_po)} åbne indkøbsordrer ({sum(1 for p in raw_po if p.get('state') == 1)} kladder)")
+    log(f"SmartPack: {len(raw_po)} åbne indkøbsordrer (kladder er ikke med)")
     sp_ordrer = hent_sp_ordrer()
     lager, retur_kasser = hent_lager()
     skus = {(it.get("sku") or "").strip() for o in sp_ordrer for it in (o.get("items") or []) if it.get("type") == 0}
