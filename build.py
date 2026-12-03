@@ -48,6 +48,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+import sporing
+
 SP_BASE = "https://lisen.smartpack.dk/api/v1"
 PBKDF2_ITER = 310000
 # Fast salt: så husker enhederne adgangen, indtil adgangskoden skiftes.
@@ -1328,6 +1330,10 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
 def beregn(raw_po, raw_ordrer, lager=None, detaljer=None, salg=None):
     # PO'er i et enkelt format
     pos = []
+    gls_til = bool(os.environ.get("GLS_API_KEY") and os.environ.get("GLS_API_SECRET"))
+    if gls_til:
+        log("GLS: henter Track og Trace-status")
+
     for p in raw_po:
         linjer = []
         for l in p.get("items") or []:
@@ -1349,7 +1355,14 @@ def beregn(raw_po, raw_ordrer, lager=None, detaljer=None, salg=None):
             "note": (p.get("note") or "").replace("\r\n", "\n").strip(),
             "godkendt": bool(p.get("approved")), "linjer": linjer,
             "kladde": p.get("state") == 1, "valuta": p.get("orderCurrency") or "DKK",
-            "tracking": [t for t in (p.get("trackingNumbers") or []) if t][:5] if isinstance(p.get("trackingNumbers"), list) else [],
+            # SmartPack sender trackingNumbers som én kommasepareret tekst - ikke en
+            # liste. Den gamle isinstance-test gav derfor altid [], saa dashboardet
+            # paastod "intet trackingnummer" selv paa PO'er med otte kolli.
+            "tracking": sporing.numre(p.get("trackingNumbers"))[:5],
+            "tracking_antal": len(sporing.numre(p.get("trackingNumbers"))),
+            # GLS' egen status. None naar der ikke er noget at vise. Vi skriver
+            # ALDRIG datoen i SmartPack ud fra det her - den er jeres.
+            "tt": sporing.opsummer(p.get("trackingNumbers")) if gls_til else None,
         })
 
     # vare -> åbne PO'er med varen, der ikke er leveret. Presell-markerede PO-linjer først,
@@ -1455,6 +1468,7 @@ def beregn(raw_po, raw_ordrer, lager=None, detaljer=None, salg=None):
             "vaerdi": round(sum(l["qty"] * l["pris"] for l in L)),
             "vaerdi_mangler": round(sum(l["mangler"] * l["pris"] for l in L)),
             "valuta": p["valuta"], "tracking": p["tracking"], "img": img,
+            "tracking_antal": p["tracking_antal"], "tt": p["tt"],
         })
 
     varer = []

@@ -252,7 +252,24 @@ td.thumb{width:48px;padding-right:0}
 .sr-spor{min-width:0}
 .spor{display:inline-block;font-family:var(--mono);font-size:11px;background:var(--panel2);
   border:1px solid var(--line);border-radius:4px;padding:2px 6px;margin:1px 3px 1px 0;word-break:break-all}
-.spor.tom{font-family:inherit;color:var(--ink3);border-style:dashed;background:none}
+.spor.tom{font-family:inherit;color:var(--ink3);border:none;background:none;padding:0;word-break:normal;overflow-wrap:anywhere}
+/* ---------- Track & Trace fra GLS ---------- */
+/* Vi viser kun, hvad GLS siger. Datoen i SmartPack er jeres og røres ikke. */
+.tt{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11.5px;line-height:1.5}
+.tt b{font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;
+  background:var(--panel2);border:1px solid var(--line);color:var(--ink)}
+.tt.g1 b{background:#fdf0f0;border-color:#e8bcbc;color:#9b2c2c}   /* ikke afsendt */
+.tt.g2 b{background:#fff7e8;border-color:#e8d4a8;color:#8a6414}   /* undervejs */
+.tt.g3 b{background:#eef7ef;border-color:#b9ddbf;color:#246b2e}   /* leveret */
+.tt.g0 b{background:#fdeaea;border-color:#e4a6a6;color:#8f1d1d}   /* problem */
+.tt span{color:var(--ink3)}
+.tt-ingen{font-size:11.5px;color:var(--ink3)}
+@media (prefers-color-scheme:dark){
+  .tt.g1 b{background:#3a2020;border-color:#6b3636;color:#f0b5b5}
+  .tt.g2 b{background:#352c17;border-color:#6b5a2c;color:#edd39a}
+  .tt.g3 b{background:#1d2f21;border-color:#39603f;color:#a8dcb2}
+  .tt.g0 b{background:#3d1c1c;border-color:#7a3030;color:#f3aaaa}
+}
 .sr-ret{font-size:11.5px;color:var(--ink2);display:flex;align-items:center;gap:8px;white-space:nowrap}
 @media (max-width:860px){
   .hr{grid-template-columns:26px 38px minmax(0,1fr) auto;row-gap:8px}
@@ -659,7 +676,7 @@ const fmtTid = s => { const d = new Date(s); return d.getDate()+'. '+MDR[d.getMo
 const alderMin = Math.round((now - new Date(D.hentet))/60000);
 $('#fresh').innerHTML = 'Opdateret <b>'+fmtTid(D.hentet)+'</b>'+(alderMin>=120?' · over '+Math.floor(alderMin/60)+' timer gammel':'');
 if (alderMin >= 120) $('#fresh').classList.add('gammel');
-const FOD_KILDE = 'Alle tal kommer direkte fra SmartPack. Siden opdateres ikke af sig selv — tidspunktet øverst til højre viser, hvor gamle tallene er. Ordrenumre og PO-numre åbner i SmartPack.';
+const FOD_KILDE = 'Alle tal kommer direkte fra SmartPack. Siden opdateres ikke af sig selv — tidspunktet øverst til højre viser, hvor gamle tallene er. Ordrenumre og PO-numre åbner i SmartPack. Mærket med GLS-status kommer fra GLS\u2019 Track \u0026 Trace og viser, hvor kolliene er \u2014 den forventede dato i SmartPack er jeres og rettes aldrig automatisk.';
 const FOD_IDAG = 'Dagens arbejdsliste. "Kommer i dag" er de PO\'er, hvor den forventede leveringsdato er i dag, samlet pr. leverandør. '+
   '"Tag denne først" er de forsendelser, hvor kunder allerede har bestilt varerne og venter — ældste ordre øverst. '+
   'Forsinkede står nederst, fordi datoen skal rettes, før resten af huset kan regne med den. ' + FOD_KILDE;
@@ -676,7 +693,7 @@ function poKort(p){
   const fig = (v,l,cls) => '<span class="fig '+(cls||'')+(v?'':' zero')+'"><b class="num">'+nf(v)+'</b><span>'+l+'</span></span>';
   return '<details class="po'+(ord.length?' har-ordrer':'')+'" data-po="'+p.id+'">'+
    '<summary><span class="rank">'+p.rank+'</span>'+
-   '<span class="po-h"><span class="lev">'+esc(p.lev)+'</span>'+(p.ref?'<span class="ref">'+esc(p.ref)+'</span>':'')+'<span class="id">PO '+p.id+'</span>'+datoBadge(p.dato)+
+   '<span class="po-h"><span class="lev">'+esc(p.lev)+'</span>'+(p.ref?'<span class="ref">'+esc(p.ref)+'</span>':'')+'<span class="id">PO '+p.id+'</span>'+datoBadge(p.dato)+ttMaerke(meta(p),true)+
      (p.under?'<span class="badge b-today">Under modtagelse: '+nf(p.under)+' stk</span>':'')+
      (ord.length?'<span class="badge b-late">Ældste ordre '+dageSiden(p.aeldst)+' d</span>':'')+
      (p.maerker.length && (p.maerker.length>1 || p.maerker[0].toLowerCase()!==p.lev.toLowerCase())?'<span class="badge b-wait">'+esc(p.maerker.join(', '))+'</span>':'')+
@@ -715,6 +732,22 @@ function levGrupper(liste){
     .sort((a,b) => b.ps.length - a.ps.length || a.ps[0].dato.localeCompare(b.ps[0].dato));
 }
 
+// GLS' status for en PO. Returnerer tom streng, når der intet er at vise.
+// 'sidst' er tidspunktet for den seneste registrering hos GLS - ikke hos os.
+function ttMaerke(m, kort){
+  const t = m.tt;
+  if (!t) return '';
+  const grp = t.problem ? 'g0'
+    : (t.status === 'PREADVICE' || t.status === 'PLANNEDPICKUP' || t.status === 'NOTPICKEDUP') ? 'g1'
+    : (t.status === 'DELIVERED' || t.status === 'DELIVEREDPS' || t.status === 'FINAL') ? 'g3' : 'g2';
+  const dele = [];
+  if (t.kendt > 1) dele.push(t.leveret + ' af ' + t.kendt + ' leveret');
+  if (t.kendt < t.i_alt) dele.push(t.kendt + ' af ' + t.i_alt + ' kolli kendt hos GLS');
+  if (t.sidst) dele.push('sidst set ' + kortDato(t.sidst.slice(0,10)) + ' ' + t.sidst.slice(11,16));
+  return '<span class="tt ' + grp + '"><b>' + esc(t.tekst) + '</b>' +
+    (dele.length && !kort ? '<span>(' + esc(dele.join(' · ')) + ')</span>' : '') + '</span>';
+}
+
 function poRad(p, visDato){
   const m = meta(p);
   const ord = p.ordrer.length;
@@ -723,7 +756,8 @@ function poRad(p, visDato){
       (p.ref ? '<span class="ir-ref">' + esc(p.ref) + '</span>' : '') +
       (visDato ? datoBadge(p.dato) : '') +
       (p.under ? '<span class="badge b-today">' + nf(p.under) + ' under modtagelse</span>' : '') +
-      (p.godkendt ? '' : '<span class="badge b-wait">Ikke godkendt</span>') + '</div>' +
+      (p.godkendt ? '' : '<span class="badge b-wait">Ikke godkendt</span>') +
+      ttMaerke(m, true) + '</div>' +
     '<div class="ir-t"><b>' + nf(p.stk) + '</b> stk mangler' +
       (p.ps ? ' · <b>' + nf(p.ps) + '</b> på presell' : '') + '</div>' +
     '<div class="ir-o">' + (ord
@@ -776,7 +810,7 @@ function visIdag(){
           '<div class="hr-h"><b>' + esc(p.lev) + '</b>' +
             '<span class="sub"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
             (p.ref ? ' · ' + esc(p.ref) : '') + '</span></div>' +
-          '<div class="hr-d">' + datoBadge(p.dato) + '</div>' +
+          '<div class="hr-d">' + datoBadge(p.dato) + ttMaerke(meta(p), true) + '</div>' +
           '<div class="hr-t"><b class="haster">' + p.ordrer.length + '</b><span>' +
             (p.ordrer.length === 1 ? 'ordre' : 'ordrer') + ' venter</span></div>' +
           '<div class="hr-t"><b>' + dageSiden(p.aeldst) + ' d</b><span>ældste ordre</span></div>' +
@@ -799,9 +833,10 @@ function visIdag(){
             '<div class="sr-t">' + (p.ordrer.length
               ? '<b class="haster">' + p.ordrer.length + '</b><span>ordrer venter</span>'
               : '<b class="nul">0</b><span>ordrer venter</span>') + '</div>' +
-            '<div class="sr-spor">' + (tr.length
-              ? tr.map(t => '<span class="spor">' + esc(t) + '</span>').join('')
-              : '<span class="spor tom">Intet trackingnummer i SmartPack</span>') + '</div>' +
+            '<div class="sr-spor">' + (ttMaerke(m) ||
+              (tr.length
+                ? tr.map(t => '<span class="spor">' + esc(t) + '</span>').join('')
+                : '<span class="spor tom">Intet trackingnummer i SmartPack</span>')) + '</div>' +
             '<div class="sr-ret">Forventet ' + datoFelt(p) + '</div></div>';
         }).join('') + '</div>'
       : '<div class="empty">Ingen forsinkede PO\'er. Flot.</div>') +
