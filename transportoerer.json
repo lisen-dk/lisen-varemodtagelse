@@ -1,0 +1,7 @@
+{
+  "_forklaring": "Hvilken transportør kører for hvilken leverandør. Navnet matches uden hensyn til store/små bogstaver, og det er nok at det indgår i leverandørens navn i SmartPack. Står en leverandør ikke her, bruges standard. Prøves den valgte transportør forgæves, prøves den anden automatisk.",
+  "standard": "gls",
+  "leverandoerer": {
+    "Soya": "postnord"
+  }
+}
