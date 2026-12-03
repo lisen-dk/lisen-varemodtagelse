@@ -203,6 +203,65 @@ td.thumb{width:48px;padding-right:0}
 .po-tbl .po-id{font-family:var(--mono);font-size:11.5px;color:var(--ink3);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .po-tbl td.num{white-space:nowrap}
 .po-tbl .po-id a{color:inherit}
+/* ---------- I dag ---------- */
+.itiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:22px}
+.itile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.itile b{display:block;font-size:30px;font-weight:700;line-height:1.05;letter-spacing:-.02em}
+.itile span{display:block;font-size:13px;font-weight:600;margin-top:4px}
+.itile i{display:block;font-style:normal;font-size:11.5px;color:var(--ink3);margin-top:4px}
+.itile.nu{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.itile.nu b{color:var(--acc)}
+.itile.sen{border-color:var(--late);box-shadow:inset 3px 0 0 var(--late)}
+.itile.sen b{color:var(--late)}
+.isek{margin-bottom:30px}
+.isek>h2{font-size:19px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em}
+.isek>.hint{margin:0 0 12px}
+.levliste{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px}
+.levkort{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.levkort.har{border-color:var(--acc)}
+.lev-top{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;align-items:baseline;
+  padding:12px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.lev-top b{font-size:15px;font-weight:700}
+.lev-m{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.lev-tal{display:flex;gap:12px;font-size:11.5px;color:var(--ink2);white-space:nowrap}
+.lev-tal b{font-size:14px;font-weight:700;color:var(--ink)}
+.lev-tal .haster b{color:var(--acc)}
+.ir{display:grid;grid-template-columns:38px minmax(0,1.4fr) auto auto;gap:4px 12px;align-items:center;
+  padding:10px 14px;border-top:1px solid var(--line2)}
+.ir:first-of-type{border-top:0}
+.ir-h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12.5px;min-width:0}
+.ir-ref{color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16ch}
+.ir-t{font-size:12px;color:var(--ink2);white-space:nowrap}
+.ir-o{font-size:11.5px;text-align:right;white-space:nowrap}
+.ir-o .sub{display:block;color:var(--ink3);font-size:10.5px}
+.haster{color:var(--acc);font-weight:700}
+.hasteliste,.senliste{display:flex;flex-direction:column;gap:8px}
+.hr{display:grid;grid-template-columns:26px 38px minmax(0,1.5fr) auto auto auto auto;gap:12px;align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 13px}
+.hr .nr{font-size:13px;font-weight:700;color:var(--ink3);text-align:center}
+.hr-h{min-width:0}
+.hr-h b{display:block;font-size:14px;font-weight:600}
+.hr-h .sub,.sr-h .sub{display:block;font-size:11.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr-t,.sr-t,.sr-sen{text-align:right;white-space:nowrap}
+.hr-t b,.sr-t b,.sr-sen b{display:block;font-size:15px;font-weight:700;line-height:1.1}
+.hr-t span,.sr-t span,.sr-sen span{display:block;font-size:10.5px;color:var(--ink3)}
+.hr-t b.nul,.sr-t b.nul{color:var(--ink3)}
+.sr{display:grid;grid-template-columns:minmax(0,1.5fr) auto auto auto minmax(0,1fr) auto;gap:10px 14px;align-items:center;
+  background:var(--panel);border:1px solid var(--late);border-radius:9px;padding:10px 13px}
+.sr-sen b{color:var(--late)}
+.sr-spor{min-width:0}
+.spor{display:inline-block;font-family:var(--mono);font-size:11px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:4px;padding:2px 6px;margin:1px 3px 1px 0;word-break:break-all}
+.spor.tom{font-family:inherit;color:var(--ink3);border-style:dashed;background:none}
+.sr-ret{font-size:11.5px;color:var(--ink2);display:flex;align-items:center;gap:8px;white-space:nowrap}
+@media (max-width:860px){
+  .hr{grid-template-columns:26px 38px minmax(0,1fr) auto;row-gap:8px}
+  .hr-d{grid-column:3/5}
+  .sr{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .sr-spor,.sr-ret{grid-column:1/3}
+  .ir{grid-template-columns:38px minmax(0,1fr);row-gap:4px}
+  .ir-t,.ir-o{grid-column:2;text-align:left}
+}
 .po-tbl tr.aendret td{background:color-mix(in srgb,var(--today-bg) 70%,transparent)}
 .po-tbl .note{font-size:12.5px;color:var(--ink2);max-width:220px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .fremdrift{display:flex;flex-direction:column;gap:4px;min-width:110px}
@@ -635,6 +694,116 @@ function poKort(p){
        linjer.map(l=>'<tr class="'+(l.vent?'vent':'')+'"><td class="thumb">'+tn(l.img)+'</td><td>'+esc(l.navn)+(l.farve?' · '+esc(l.farve):'')+(l.ps?'<span class="smalltag">presell</span>':'')+'<div class="sku">'+esc(l.sku)+'</div></td><td>'+esc(l.str)+'</td><td class="r num">'+nf(l.stk)+'</td><td class="r num">'+(l.vent?'<b>'+l.vent+'</b>':'–')+'</td></tr>').join('')+
      '</tbody></table></div></div>'+
    '</div></details>';
+}
+
+
+// ---------- I dag: dagens arbejdsliste i varemodtagelsen ----------
+const APi = new Map(AP.map(p => [p.id, p]));
+const meta = p => APi.get(p.id) || {};
+const ordreSaet = ps => { const s = new Set(); ps.forEach(p => p.ordrer.forEach(o => s.add(o.id))); return s; };
+const sumStk = ps => ps.reduce((a, p) => a + p.stk, 0);
+
+function levGrupper(liste){
+  const m = new Map();
+  liste.forEach(p => { const k = p.lev || 'Ukendt leverandør'; if (!m.has(k)) m.set(k, []); m.get(k).push(p); });
+  return [...m.entries()]
+    .map(([lev, ps]) => ({lev, ps: ps.slice().sort((a,b)=>a.dato.localeCompare(b.dato))}))
+    .sort((a,b) => b.ps.length - a.ps.length || a.ps[0].dato.localeCompare(b.ps[0].dato));
+}
+
+function poRad(p, visDato){
+  const m = meta(p);
+  const ord = p.ordrer.length;
+  return '<div class="ir">' + tn(p.img || m.img) +
+    '<div class="ir-h"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
+      (p.ref ? '<span class="ir-ref">' + esc(p.ref) + '</span>' : '') +
+      (visDato ? datoBadge(p.dato) : '') +
+      (p.under ? '<span class="badge b-today">' + nf(p.under) + ' under modtagelse</span>' : '') +
+      (p.godkendt ? '' : '<span class="badge b-wait">Ikke godkendt</span>') + '</div>' +
+    '<div class="ir-t"><b>' + nf(p.stk) + '</b> stk mangler' +
+      (p.ps ? ' · <b>' + nf(p.ps) + '</b> på presell' : '') + '</div>' +
+    '<div class="ir-o">' + (ord
+      ? '<span class="haster">' + ord + (ord === 1 ? ' ordre venter' : ' ordrer venter') + '</span>' +
+        '<span class="sub">ældste ' + dageSiden(p.aeldst) + ' dage</span>'
+      : '<span class="sub">ingen ordrer venter</span>') + '</div></div>';
+}
+
+function levKort(g, visDato){
+  const ord = ordreSaet(g.ps);
+  const maerker = [...new Set(g.ps.flatMap(p => p.maerker))].filter(m => m.toLowerCase() !== g.lev.toLowerCase());
+  return '<div class="levkort' + (ord.size ? ' har' : '') + '">' +
+    '<div class="lev-top"><div><b>' + esc(g.lev) + '</b>' +
+      (maerker.length ? '<span class="lev-m">' + esc(maerker.slice(0,4).join(', ')) + '</span>' : '') + '</div>' +
+      '<div class="lev-tal"><span><b>' + g.ps.length + '</b>' + (g.ps.length === 1 ? ' PO' : " PO'er") + '</span>' +
+        '<span><b>' + nf(sumStk(g.ps)) + '</b> stk</span>' +
+        (ord.size ? '<span class="haster"><b>' + ord.size + '</b> ordrer venter</span>' : '') + '</div></div>' +
+    g.ps.map(p => poRad(p, visDato)).join('') + '</div>';
+}
+
+function visIdag(){
+  const aabne  = prio;
+  const idag   = aabne.filter(p => spand(p.dato) === 'today');
+  const sent   = aabne.filter(p => spand(p.dato) === 'late').sort((a,b) => a.dato.localeCompare(b.dato));
+  const haster = aabne.filter(p => p.ordrer.length).sort((a,b) => a.aeldst.localeCompare(b.aeldst) || b.ordrer.length - a.ordrer.length);
+  const alleOrd = ordreSaet(aabne);
+
+  const tiles = '<div class="itiles">' +
+    '<div class="itile"><b>' + aabne.length + "</b><span>åbne PO'er</span><i>" + nf(sumStk(aabne)) + ' stk mangler at blive leveret</i></div>' +
+    '<div class="itile' + (idag.length ? ' nu' : '') + '"><b>' + idag.length + '</b><span>ventes i dag</span><i>' +
+      (idag.length ? nf(sumStk(idag)) + ' stk fra ' + levGrupper(idag).length + ' leverandører' : 'ingen leveringer planlagt i dag') + '</i></div>' +
+    '<div class="itile' + (sent.length ? ' sen' : '') + '"><b>' + sent.length + '</b><span>forsinkede</span><i>' +
+      (sent.length ? 'ældste ' + dageMellem(sent[0].dato, I_DAG) + ' dage over tiden' : 'alt er til tiden') + '</i></div>' +
+    '<div class="itile' + (alleOrd.size ? ' nu' : '') + '"><b>' + alleOrd.size + '</b><span>kundeordrer venter</span><i>' +
+      (haster.length ? 'fordelt på ' + haster.length + " PO'er" : 'ingen ordrer venter på varer') + '</i></div></div>';
+
+  const sek1 = '<section class="isek"><h2>Kommer i dag</h2>' +
+    (idag.length
+      ? '<p class="hint">Samlet pr. leverandør, så flere forsendelser fra samme hus står ét sted.</p>' +
+        '<div class="levliste">' + levGrupper(idag).map(g => levKort(g, false)).join('') + '</div>'
+      : '<div class="empty">Ingen PO\'er er sat til at lande i dag. Kig på de forsinkede nedenfor — de kan dukke op når som helst.</div>') +
+    (sent.length ? '<p class="hint">Dertil ' + sent.length + ' forsinkede, som også kan komme i dag.</p>' : '') +
+    '</section>';
+
+  const sek2 = '<section class="isek"><h2>Tag denne først</h2>' +
+    (haster.length
+      ? '<p class="hint">Her står kunder og venter på varerne. Ældste ordre øverst — pak den ud først.</p>' +
+        '<div class="hasteliste">' + haster.slice(0,10).map((p,i) =>
+          '<div class="hr">' + '<span class="nr">' + (i+1) + '</span>' + tn(p.img || meta(p).img) +
+          '<div class="hr-h"><b>' + esc(p.lev) + '</b>' +
+            '<span class="sub"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
+            (p.ref ? ' · ' + esc(p.ref) : '') + '</span></div>' +
+          '<div class="hr-d">' + datoBadge(p.dato) + '</div>' +
+          '<div class="hr-t"><b class="haster">' + p.ordrer.length + '</b><span>' +
+            (p.ordrer.length === 1 ? 'ordre' : 'ordrer') + ' venter</span></div>' +
+          '<div class="hr-t"><b>' + dageSiden(p.aeldst) + ' d</b><span>ældste ordre</span></div>' +
+          '<div class="hr-t"><b>' + nf(p.ps) + '</b><span>stk på presell</span></div></div>').join('') +
+        (haster.length > 10 ? '<p class="hint">+ ' + (haster.length-10) + " flere under fanen Prioritet.</p>" : '')
+      : '<div class="empty">Ingen kundeordrer venter på varer lige nu.</div>') +
+    '</section>';
+
+  const sek3 = '<section class="isek"><h2>Forsinket — ret datoen</h2>' +
+    (sent.length
+      ? '<p class="hint">Datoen her er den, resten af huset regner med: webshoppen viser forudbestilling efter den, og kundeservice svarer efter den. Står den forkert, lover vi noget, vi ikke holder. Ring til leverandøren, og ret datoen her — den gemmes direkte i SmartPack.</p>' +
+        '<div class="senliste">' + sent.map(p => {
+          const m = meta(p); const tr = (m.tracking || []);
+          return '<div class="sr">' +
+            '<div class="sr-h"><b>' + esc(p.lev) + '</b>' +
+              '<span class="sub"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
+              (p.ref ? ' · ' + esc(p.ref) : '') + ' · bestilt ' + kortDato(p.bestilt) + '</span></div>' +
+            '<div class="sr-sen"><b>' + dageMellem(p.dato, I_DAG) + '</b><span>dage over tiden</span></div>' +
+            '<div class="sr-t"><b>' + nf(p.stk) + '</b><span>stk mangler</span></div>' +
+            '<div class="sr-t">' + (p.ordrer.length
+              ? '<b class="haster">' + p.ordrer.length + '</b><span>ordrer venter</span>'
+              : '<b class="nul">0</b><span>ordrer venter</span>') + '</div>' +
+            '<div class="sr-spor">' + (tr.length
+              ? tr.map(t => '<span class="spor">' + esc(t) + '</span>').join('')
+              : '<span class="spor tom">Intet trackingnummer i SmartPack</span>') + '</div>' +
+            '<div class="sr-ret">Forventet ' + datoFelt(p) + '</div></div>';
+        }).join('') + '</div>'
+      : '<div class="empty">Ingen forsinkede PO\'er. Flot.</div>') +
+    '</section>';
+
+  return tiles + sek1 + sek2 + sek3;
 }
 
 function visPrio(){
@@ -1390,7 +1559,7 @@ function visAnalyse(){
 
 // Fem områder øverst, med underfaner under. Sidst valgte underfane huskes pr. område.
 const KAT = [
-  {k:'vare',  navn:'Varemodtagelse', url:'varemodtagelse', faner:['prio','allepo','dage','varer','uden']},
+  {k:'vare',  navn:'Varemodtagelse', url:'varemodtagelse', faner:['idag','prio','allepo','dage','varer','uden']},
   {k:'pluk',  navn:'Pluk & pak',     url:'pluk',           faner:['koe']},
   {k:'ret',   navn:'Retur',          url:'retur',          faner:['retur']},
   {k:'hel',   navn:'Helsinge',       url:'helsinge',       faner:['hels','flyt','kunhel']},
@@ -1401,7 +1570,7 @@ if (START && KAT.some(k=>k.faner.includes(START))) state.tab = START;
 function saetAdresse(k){
   try { history.replaceState(null, '', BASE + k.url + '/'); } catch(_){}
 }
-const FANENAVN = {prio:'Prioritet', allepo:"Alle PO'er", dage:'Ankomster', varer:'Presell-varer',
+const FANENAVN = {idag:'I dag', prio:'Prioritet', allepo:"Alle PO'er", dage:'Ankomster', varer:'Presell-varer',
   uden:'Presell uden PO', koe:'Ordrer i kø', retur:'Returneringer', hels:'Overblik',
   flyt:'Flyt fra Helsinge', kunhel:'Kun i Helsinge', butik:'Hent til ordrer', butlager:'Butikkens lager', butpop:'Populært lige nu', genopfyld:'Genopfyldning', analyse:'Analyse'};
 let sidsteFane = {};
@@ -1445,7 +1614,7 @@ function render(){
     return '<button role="tab" id="tab-'+t+'" data-tab="'+t+'" aria-selected="'+(t===state.tab)+'">'+
       esc(FANENAVN[t])+(c!=null?'<span class="c">'+nf(c)+'</span>':'')+'</button>';
   }).join('');
-  $('#view').innerHTML = ({prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse}[state.tab] || visPrio)();
+  $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse}[state.tab] || visPrio)();
 }
 
 document.addEventListener('click', e=>{

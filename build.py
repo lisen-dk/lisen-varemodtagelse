@@ -1584,7 +1584,7 @@ def main():
     side = skabelon.replace("__WORKER__", WORKER_URL).replace("__DATA__", json.dumps(blob))
     os.makedirs(UD, exist_ok=True)
     # Hvert område får sin egen adresse (…/butik/), så de kan starte direkte på deres eget overblik.
-    for mappe, fane in [("", ""), ("varemodtagelse", "prio"), ("pluk", "koe"), ("retur", "retur"),
+    for mappe, fane in [("", ""), ("varemodtagelse", "idag"), ("pluk", "koe"), ("retur", "retur"),
                         ("helsinge", "hels"), ("butik", "butik")]:
         sti = os.path.join(UD, mappe) if mappe else UD
         os.makedirs(sti, exist_ok=True)
