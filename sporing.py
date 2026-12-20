@@ -151,23 +151,36 @@ def numre(raa):
     return ud
 
 
-def _slaa_op(gruppe):
+def _slaa_op(gruppe, vej="trackids"):
+    """Slaar op til 10 numre op. vej: 'trackids' (kollinumre) eller 'references'.
+
+    GLS skelner mellem de to. Numrene i GLS' egne adviseringsmails er ikke altid
+    kollinumre - nogle er afsenderens reference - saa vi proever begge veje.
+    """
     t = token()
     if not t:
         return {}
-    url = (f"{GLS_BASE}/tracking/simple/trackids/"
+    url = (f"{GLS_BASE}/tracking/simple/{vej}/"
            + urllib.parse.quote(",".join(gruppe)) + "?showEvents=false")
     status, krop = _http(url, headers={"Authorization": "Bearer " + t,
                                        "Accept": "application/json",
                                        "Accept-Language": "EN"})
-    _tael(f"opslag_{status}")
+    _tael(f"opslag_{vej}_{status}")
     if status != 200:
         return {"_fejl": {"status": status}}
     ud = {}
     for p in (_json(krop).get("parcels") or []):
-        _tael("kolli_fejl" if p.get("errorCode") else "kolli_ok")
         bedt = str(p.get("requested") or "")
-        if bedt and bedt not in ud:
+        if not bedt:
+            continue
+        if p.get("errorCode"):
+            ud.setdefault(bedt, p)      # kun hvis intet bedre findes
+            continue
+        # En reference kan give flere kolli. PO'en er foerst i hus, naar det
+        # sidste er landet, saa vi beholder det mindst fremskredne.
+        gl = ud.get(bedt)
+        if gl is None or gl.get("errorCode") or \
+           TRIN.get(p.get("status") or "", 99) < TRIN.get(gl.get("status") or "", 99):
             ud[bedt] = p
     return ud
 
@@ -178,6 +191,7 @@ def status_for(numre_liste):
     for n in numre_liste:
         _tael("format_ok" if GLS_FORMAT.match(n) else "format_afvist")
     ud, fejl = {}, 0
+    rest = []
     for i in range(0, len(kendte), MAKS_PR_KALD):
         svar = _slaa_op(kendte[i:i + MAKS_PR_KALD])
         if "_fejl" in svar:
@@ -185,7 +199,21 @@ def status_for(numre_liste):
             continue
         for nummer, p in svar.items():
             if p.get("errorCode"):
+                rest.append(nummer)
                 continue
+            ud[nummer] = {"status": p.get("status") or "", "tid": p.get("statusDateTime") or ""}
+
+    # Dem GLS ikke kendte som kollinummer kan vaere en reference.
+    for i in range(0, len(rest), MAKS_PR_KALD):
+        svar = _slaa_op(rest[i:i + MAKS_PR_KALD], vej="references")
+        if "_fejl" in svar:
+            fejl += 1
+            continue
+        for nummer, p in svar.items():
+            if p.get("errorCode"):
+                _tael("kolli_ukendt_begge_veje")
+                continue
+            _tael("kolli_fundet_som_reference")
             ud[nummer] = {"status": p.get("status") or "", "tid": p.get("statusDateTime") or ""}
     return ud, fejl
 
