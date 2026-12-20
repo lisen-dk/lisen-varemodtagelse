@@ -176,6 +176,7 @@ def _slaa_op(gruppe, vej="trackids"):
         if p.get("errorCode"):
             ud.setdefault(bedt, p)      # kun hvis intet bedre findes
             continue
+        _tael("kolli_ok")
         # En reference kan give flere kolli. PO'en er foerst i hus, naar det
         # sidste er landet, saa vi beholder det mindst fremskredne.
         gl = ud.get(bedt)
@@ -204,6 +205,7 @@ def status_for(numre_liste):
             ud[nummer] = {"status": p.get("status") or "", "tid": p.get("statusDateTime") or ""}
 
     # Dem GLS ikke kendte som kollinummer kan vaere en reference.
+    mangler = set(rest)
     for i in range(0, len(rest), MAKS_PR_KALD):
         svar = _slaa_op(rest[i:i + MAKS_PR_KALD], vej="references")
         if "_fejl" in svar:
@@ -211,10 +213,29 @@ def status_for(numre_liste):
             continue
         for nummer, p in svar.items():
             if p.get("errorCode"):
-                _tael("kolli_ukendt_begge_veje")
                 continue
             _tael("kolli_fundet_som_reference")
             ud[nummer] = {"status": p.get("status") or "", "tid": p.get("statusDateTime") or ""}
+            mangler.discard(nummer)
+
+    # Tredje forsoeg. GLS' egne adviseringsmails skriver pakkenummeret uden det
+    # foranstillede nul: mailen siger 4336766727, mens GLS' eget system har
+    # 04336766727. Numrene, der virker i forvejen, begynder alle med 0.
+    nul = {"0" + n: n for n in mangler if n.isdigit() and len(n) == 10}
+    nuller = list(nul)
+    for i in range(0, len(nuller), MAKS_PR_KALD):
+        svar = _slaa_op(nuller[i:i + MAKS_PR_KALD])
+        if "_fejl" in svar:
+            fejl += 1
+            continue
+        for nummer, p in svar.items():
+            if p.get("errorCode"):
+                _tael("kolli_ukendt_ogsaa_med_nul")
+                continue
+            _tael("kolli_fundet_med_foranstillet_nul")
+            # nogles noegle er nummeret MED nul; vi rapporterer paa det oprindelige
+            ud[nul.get(nummer, nummer)] = {"status": p.get("status") or "",
+                                           "tid": p.get("statusDateTime") or ""}
     return ud, fejl
 
 
