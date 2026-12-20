@@ -56,6 +56,9 @@ jobs:
           # fint uden sporingskolonnen. Der skrives aldrig til SmartPack herfra.
           GLS_API_KEY: ${{ secrets.GLS_API_KEY }}
           GLS_API_SECRET: ${{ secrets.GLS_API_SECRET }}
+          # PostNord: Soya (French Laundry, Statebird) sender den vej via DSV.
+          # Deres 20-cifrede SSCC-numre kan GLS ikke slaa op.
+          POSTNORD_API_KEY: ${{ secrets.POSTNORD_API_KEY }}
         run: python3 build.py
 
       - name: Gem salgstal

@@ -186,11 +186,87 @@ def _slaa_op(gruppe, vej="trackids"):
     return ud
 
 
+# --- PostNord -------------------------------------------------------------
+# Soya (French Laundry og Statebird) sender med PostNord via DSV Solutions.
+# Deres numre er 20-cifrede SSCC, som GLS slet ikke tager imod.
+# API: https://developer.postnord.com - gratis noegle, feltet POSTNORD_API_KEY.
+PN_URL = "https://api2.postnord.com/rest/shipment/v5/trackandtrace/findByIdentifier.json"
+
+# PostNords status-ord er ikke de samme som GLS'. De her er de kendte; alt
+# ukendt havner paa INTRANSIT, og det raa ord taelles med i diagnosen, saa vi
+# kan se hvad de rent faktisk sender, i stedet for at gaette.
+PN_TIL_GLS = {
+    "CREATED": "PREADVICE",
+    "INFORMED": "PREADVICE",
+    "EN_ROUTE": "INTRANSIT",
+    "AVAILABLE_FOR_DELIVERY": "INWAREHOUSE",
+    "AVAILABLE_FOR_DELIVERY_PAR_LOCKER_LATEST": "INWAREHOUSE",
+    "DELIVERED": "DELIVERED",
+    "DELIVERY_IMPOSSIBLE": "NOTDELIVERED",
+    "DELIVERY_REFUSED": "NOTDELIVERED",
+    "RETURNED": "NOTDELIVERED",
+    "STOPPED": "NOTDELIVERED",
+    "CANCELLED": "CANCELED",
+    "EXPECTED_DELAY": "INTRANSIT",
+    "OTHER": "INTRANSIT",
+}
+
+
+def pn_slaa_op(nummer):
+    """Et enkelt kolli hos PostNord. Returnerer {'status','tid'} eller None."""
+    noegle = os.environ.get("POSTNORD_API_KEY") or ""
+    if not noegle:
+        _tael("pn_mangler_noegle")
+        return None
+    url = PN_URL + "?" + urllib.parse.urlencode(
+        {"apikey": noegle, "id": nummer, "locale": "da"})
+    status, krop = _http(url, headers={"Accept": "application/json"})
+    _tael(f"pn_opslag_{status}")
+    if status != 200:
+        return None
+    sendinger = (((_json(krop).get("TrackingInformationResponse") or {})
+                  .get("shipments")) or [])
+    if not sendinger:
+        _tael("pn_ukendt")
+        return None
+    sd = sendinger[0]
+    raa = str(sd.get("status") or "").upper()
+    _tael("pn_status_" + (raa or "tom"))
+    # Tidspunktet: helst seneste haendelse, ellers forventet ankomst.
+    tider = []
+    for v in dyb_find(sd, {"eventtime", "deliverydate", "estimatedtimeofarrival"}):
+        t = str(v)
+        if len(t) >= 10:
+            tider.append(t)
+    return {"status": PN_TIL_GLS.get(raa, "INTRANSIT"),
+            "tid": max(tider)[:19] if tider else ""}
+
+
+def dyb_find(obj, noegler):
+    """Alle vaerdier i et JSON-traee, hvis noegle er med i noegler."""
+    ud = []
+
+    def gaa(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k.lower() in noegler and isinstance(v, (str, int, float)):
+                    ud.append(v)
+                else:
+                    gaa(v)
+        elif isinstance(o, list):
+            for v in o:
+                gaa(v)
+
+    gaa(obj)
+    return ud
+
+
 def status_for(numre_liste):
     """Slaar en liste kolli op. Returnerer {nummer: {status, tid}} for dem GLS kender."""
     kendte = [n for n in numre_liste if GLS_FORMAT.match(n)]
+    til_pn = [n for n in numre_liste if not GLS_FORMAT.match(n)]
     for n in numre_liste:
-        _tael("format_ok" if GLS_FORMAT.match(n) else "format_afvist")
+        _tael("format_ok" if GLS_FORMAT.match(n) else "til_postnord")
     ud, fejl = {}, 0
     rest = []
     for i in range(0, len(kendte), MAKS_PR_KALD):
@@ -236,6 +312,13 @@ def status_for(numre_liste):
             # nogles noegle er nummeret MED nul; vi rapporterer paa det oprindelige
             ud[nul.get(nummer, nummer)] = {"status": p.get("status") or "",
                                            "tid": p.get("statusDateTime") or ""}
+
+    # Alt GLS ikke vil kendes ved - 20-cifrede SSCC fra Soya/DSV - til PostNord.
+    for n in til_pn:
+        sv = pn_slaa_op(n)
+        if sv:
+            _tael("pn_fundet")
+            ud[n] = sv
     return ud, fejl
 
 
