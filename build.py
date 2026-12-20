@@ -1610,6 +1610,13 @@ def main():
         f.write("")
     log(f"Side skrevet: {len(side) // 1024} KB · 6 adresser (rod + 5 områder)")
 
+    # Diagnose for GLS-opslaget. Kun tal og HTTP-koder, aldrig numre eller
+    # noegler - filen ligger offentligt sammen med siden. Kan slettes igen,
+    # naar sporingen har kort stabilt et stykke tid.
+    with open(os.path.join(UD, "gls-status.txt"), "w", encoding="utf-8") as f:
+        f.write(sporing.diag_tekst() + "\n")
+    log(sporing.diag_tekst())
+
 
 if __name__ == "__main__":
     main()

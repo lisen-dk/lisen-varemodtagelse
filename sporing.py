@@ -37,9 +37,22 @@ MAKS_PR_KALD = 10
 # kolli paa samme PO rejser sammen, saa et udsnit siger det samme som alle.
 MAKS_KOLLI = int(os.environ.get("MAKS_KOLLI") or 60)
 
-# GLS tager 11- eller 12-cifrede pakkenumre, 8-tegns TrackID'er og et par
-# kortformater. 20-cifrede SSCC-numre (palleforsendelser) kender de ikke.
-GLS_FORMAT = re.compile(r"^(\d{11,12}|[A-Za-z0-9]{8}|[A-Za-z0-9]{6}|[A-Za-z0-9]{14})$")
+# Dokumentationen naevner 11- og 12-cifrede numre, men GLS' egne adviseringsmails
+# til os sender 10-cifrede (fx 4336766727). Vi tager derfor 8-14 cifre, plus de
+# korte TrackID-formater. 20-cifrede SSCC-numre (palleforsendelser) kender GLS
+# ikke, og de holdes ude, saa de ikke aeder af kvoten.
+GLS_FORMAT = re.compile(r"^(\d{8,14}|[A-Za-z0-9]{8}|[A-Za-z0-9]{6}|[A-Za-z0-9]{14})$")
+
+# Taelleverk til fejlsoegning. Kun tal og HTTP-koder - aldrig numre eller noegler,
+# for det her ender i en fil, som ligger offentligt.
+DIAG = {}
+def _tael(hvad):
+    DIAG[hvad] = DIAG.get(hvad, 0) + 1
+
+def diag_tekst():
+    if not DIAG:
+        return "GLS: ingen opslag foretaget (ingen noegler, eller ingen numre at slaa op)"
+    return "GLS: " + ", ".join(f"{k}={v}" for k, v in sorted(DIAG.items()))
 
 # Hvor langt kolliet er naaet. Lavest = mindst fremme. En PO er foerst i hus,
 # naar det sidste kolli er landet, saa PO'ens overskrift er det LAVESTE trin.
@@ -104,6 +117,7 @@ def token():
     kid = os.environ.get("GLS_API_KEY") or ""
     hem = os.environ.get("GLS_API_SECRET") or ""
     if not kid or not hem:
+        _tael("token_mangler_noegle")
         return ""
     grund = base64.b64encode(f"{kid}:{hem}".encode()).decode()
     status, svar = _http(GLS_TOKEN_URL,
@@ -113,7 +127,9 @@ def token():
                                   "Accept": "application/json"},
                          method="POST")
     if status != 200:
+        _tael(f"token_{status}")
         return ""
+    _tael("token_ok")
     d = _json(svar)
     _token["v"] = d.get("access_token") or ""
     _token["udloeber"] = time.time() + max(60, int(d.get("expires_in") or 1800)) - 60
@@ -144,10 +160,12 @@ def _slaa_op(gruppe):
     status, krop = _http(url, headers={"Authorization": "Bearer " + t,
                                        "Accept": "application/json",
                                        "Accept-Language": "EN"})
+    _tael(f"opslag_{status}")
     if status != 200:
         return {"_fejl": {"status": status}}
     ud = {}
     for p in (_json(krop).get("parcels") or []):
+        _tael("kolli_fejl" if p.get("errorCode") else "kolli_ok")
         bedt = str(p.get("requested") or "")
         if bedt and bedt not in ud:
             ud[bedt] = p
@@ -157,6 +175,8 @@ def _slaa_op(gruppe):
 def status_for(numre_liste):
     """Slaar en liste kolli op. Returnerer {nummer: {status, tid}} for dem GLS kender."""
     kendte = [n for n in numre_liste if GLS_FORMAT.match(n)]
+    for n in numre_liste:
+        _tael("format_ok" if GLS_FORMAT.match(n) else "format_afvist")
     ud, fejl = {}, 0
     for i in range(0, len(kendte), MAKS_PR_KALD):
         svar = _slaa_op(kendte[i:i + MAKS_PR_KALD])
