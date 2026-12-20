@@ -264,6 +264,27 @@ td.thumb{width:48px;padding-right:0}
 .tt.g0 b{background:#fdeaea;border-color:#e4a6a6;color:#8f1d1d}   /* problem */
 .tt span{color:var(--ink3)}
 .tt-ingen{font-size:11.5px;color:var(--ink3)}
+/* ---------- Ankommet, men ikke modtaget ---------- */
+.ankliste{display:flex;flex-direction:column;gap:8px}
+.ar{display:grid;grid-template-columns:minmax(0,1.6fr) auto auto auto;gap:10px 14px;align-items:center;
+  background:var(--panel);border:1px solid #9fd0a8;border-radius:9px;padding:10px 13px}
+.ar-h b{font-size:14px}
+.ar-h .sub{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px}
+.ar-t{text-align:right;white-space:nowrap}
+.ar-t b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.ar-t span{font-size:10.5px;color:var(--ink3)}
+.ar-t b.god{color:#246b2e}
+.itile.ank{border-color:#9fd0a8}
+.itile.ank b{color:#246b2e}
+@media (prefers-color-scheme:dark){
+  .ar{border-color:#39603f}
+  .ar-t b.god{color:#a8dcb2}
+  .itile.ank{border-color:#39603f}
+  .itile.ank b{color:#a8dcb2}
+}
+@media (max-width:860px){
+  .ar{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+}
 @media (prefers-color-scheme:dark){
   .tt.g1 b{background:#3a2020;border-color:#6b3636;color:#f0b5b5}
   .tt.g2 b{background:#352c17;border-color:#6b5a2c;color:#edd39a}
@@ -676,7 +697,7 @@ const fmtTid = s => { const d = new Date(s); return d.getDate()+'. '+MDR[d.getMo
 const alderMin = Math.round((now - new Date(D.hentet))/60000);
 $('#fresh').innerHTML = 'Opdateret <b>'+fmtTid(D.hentet)+'</b>'+(alderMin>=120?' · over '+Math.floor(alderMin/60)+' timer gammel':'');
 if (alderMin >= 120) $('#fresh').classList.add('gammel');
-const FOD_KILDE = 'Alle tal kommer direkte fra SmartPack. Siden opdateres ikke af sig selv — tidspunktet øverst til højre viser, hvor gamle tallene er. Ordrenumre og PO-numre åbner i SmartPack. Mærket med GLS-status kommer fra GLS\u2019 Track \u0026 Trace og viser, hvor kolliene er \u2014 den forventede dato i SmartPack er jeres og rettes aldrig automatisk.';
+const FOD_KILDE = 'Alle tal kommer direkte fra SmartPack. Siden opdateres ikke af sig selv — tidspunktet øverst til højre viser, hvor gamle tallene er. Ordrenumre og PO-numre åbner i SmartPack. Mærket med transportørstatus kommer fra GLS\u2019 og PostNords Track \u0026 Trace og viser, hvor kolliene er \u2014 den forventede dato i SmartPack er jeres og rettes aldrig automatisk.';
 const FOD_IDAG = 'Dagens arbejdsliste. "Kommer i dag" er de PO\'er, hvor den forventede leveringsdato er i dag, samlet pr. leverandør. '+
   '"Tag denne først" er de forsendelser, hvor kunder allerede har bestilt varerne og venter — ældste ordre øverst. '+
   'Forsinkede står nederst, fordi datoen skal rettes, før resten af huset kan regne med den. ' + FOD_KILDE;
@@ -778,10 +799,40 @@ function levKort(g, visDato){
     g.ps.map(p => poRad(p, visDato)).join('') + '</div>';
 }
 
+// Transportoeren siger leveret, men SmartPack mangler stadig varerne: saa staar
+// godset hos os uden at vaere modtaget. Saa laenge PO'en er aaben, viser
+// webshoppen forudbestilling, og kundeservice svarer efter en dato, der er passeret.
+function erAnkommet(p){
+  const t = meta(p).tt;
+  return !!(t && t.kendt > 0 && t.leveret === t.kendt && p.stk > 0);
+}
+
+function ankRad(p){
+  const t = meta(p).tt;
+  const dag = t.sidst ? t.sidst.slice(0, 10) : '';
+  const siden = dag ? dageMellem(dag, I_DAG) : 0;
+  return '<div class="ar">' +
+    '<div class="ar-h"><b>' + esc(p.lev) + '</b>' +
+      '<span class="sub"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
+      (p.ref ? ' · ' + esc(p.ref) : '') + '</span></div>' +
+    '<div class="ar-t"><b class="god">' + nf(t.kendt) + '</b><span>' +
+      (t.kendt === 1 ? 'kollo leveret' : 'kolli leveret') + '</span></div>' +
+    '<div class="ar-t"><b>' + nf(p.stk) + '</b><span>stk mangler i SmartPack</span></div>' +
+    '<div class="ar-t"><b' + (siden >= 3 ? ' class="haster"' : '') + '>' +
+      (dag ? kortDato(dag) : '—') + '</b><span>' +
+      (dag ? (siden === 0 ? 'i dag' : siden === 1 ? '1 dag siden' : siden + ' dage siden') : 'ukendt') +
+      '</span></div></div>';
+}
+
 function visIdag(){
   const aabne  = prio;
+  const ankommet = aabne.filter(erAnkommet)
+    .sort((a,b) => (meta(a).tt.sidst || '').localeCompare(meta(b).tt.sidst || ''));
   const idag   = aabne.filter(p => spand(p.dato) === 'today');
-  const sent   = aabne.filter(p => spand(p.dato) === 'late').sort((a,b) => a.dato.localeCompare(b.dato));
+  // Ankomne PO'er hoerer ikke til her: raadet nedenfor er "ret datoen", og det er
+  // forkert for varer, der allerede staar paa hylden. De har deres egen sektion.
+  const sent   = aabne.filter(p => spand(p.dato) === 'late' && !erAnkommet(p))
+    .sort((a,b) => a.dato.localeCompare(b.dato));
   const haster = aabne.filter(p => p.ordrer.length).sort((a,b) => a.aeldst.localeCompare(b.aeldst) || b.ordrer.length - a.ordrer.length);
   const alleOrd = ordreSaet(aabne);
 
@@ -792,7 +843,19 @@ function visIdag(){
     '<div class="itile' + (sent.length ? ' sen' : '') + '"><b>' + sent.length + '</b><span>forsinkede</span><i>' +
       (sent.length ? 'ældste ' + dageMellem(sent[0].dato, I_DAG) + ' dage over tiden' : 'alt er til tiden') + '</i></div>' +
     '<div class="itile' + (alleOrd.size ? ' nu' : '') + '"><b>' + alleOrd.size + '</b><span>kundeordrer venter</span><i>' +
-      (haster.length ? 'fordelt på ' + haster.length + " PO'er" : 'ingen ordrer venter på varer') + '</i></div></div>';
+      (haster.length ? 'fordelt på ' + haster.length + " PO'er" : 'ingen ordrer venter på varer') + '</i></div>' +
+    (ankommet.length
+      ? '<div class="itile ank"><b>' + ankommet.length + '</b><span>ankommet, ikke modtaget</span><i>' +
+        nf(sumStk(ankommet)) + ' stk står hos os</i></div>'
+      : '') + '</div>';
+
+  const sek0 = ankommet.length
+    ? '<section class="isek"><h2>Ankommet — mangler at blive modtaget</h2>' +
+      '<p class="hint">Transportøren har kvitteret for leveringen, men SmartPack mangler stadig varerne. ' +
+      'De står altså hos os. Indtil PO\'en er modtaget, viser webshoppen forudbestilling på varer, ' +
+      'vi har på hylden, og kundeservice svarer efter en dato, der er passeret.</p>' +
+      '<div class="ankliste">' + ankommet.map(ankRad).join('') + '</div></section>'
+    : '';
 
   const sek1 = '<section class="isek"><h2>Kommer i dag</h2>' +
     (idag.length
@@ -842,7 +905,7 @@ function visIdag(){
       : '<div class="empty">Ingen forsinkede PO\'er. Flot.</div>') +
     '</section>';
 
-  return tiles + sek1 + sek2 + sek3;
+  return tiles + sek0 + sek1 + sek2 + sek3;
 }
 
 function visPrio(){
