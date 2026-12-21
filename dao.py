@@ -41,6 +41,15 @@ STATE = os.path.join(HER, "state", "dao.json")
 # par sekunder, og bygningen bruger i forvejen 7-9 minutter paa SmartPack.
 MAKS_ENKELT = int(os.environ.get("DAO_MAKS_ENKELT") or 40)
 
+# DAO svarer normalt paa under et sekund. Da byg-jobbet kun har 18 minutter i
+# alt, maa opslagene aldrig kunne aede dem: 3 forsoeg a 120 sekunder gange 40
+# opslag var op mod fire timer, og det haengte to byg (koersel 4252 og 4256).
+# Enkeltopslagene er alligevel inkrementelle - det, vi ikke naar i dag, staar
+# stadig i state og bliver slaaet op naeste gang - saa det koster kun, at
+# hullerne lukkes lidt langsommere.
+TIMEOUT = int(os.environ.get("DAO_TIMEOUT") or 20)
+BUDGET = int(os.environ.get("DAO_BUDGET") or 240)
+
 # Haendelsens pakketype -> hvilken kodetabel der gaelder.
 TYPE_TIL_TABEL = {"home": "direkte", "shop": "pakkeshop", "natxpress": "natxpress"}
 
@@ -73,7 +82,7 @@ def _hent(sti, **ekstra):
     for n in range(3):
         try:
             req = urllib.request.Request(url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 krop = r.read()
             break
         except urllib.error.HTTPError as e:
@@ -207,7 +216,11 @@ def hent_enkelt(s, stregkoder):
     """Fylder huller: slaar de stregkoder op, stroemmen ikke har daekket."""
     mangler = [k for k in stregkoder if k and k not in s["pakker"]]
     _tael("enkelt_mangler", len(mangler))
+    frist = time.time() + BUDGET
     for k in mangler[:MAKS_ENKELT]:
+        if time.time() > frist:
+            _tael("enkelt_stoppet_af_budget")
+            break
         d = _hent("TrackNTrace_v2.php", stregkode=k, sprog="DA")
         _tael("enkelt_kald")
         if not d:

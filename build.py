@@ -72,7 +72,9 @@ def log(*a):
 
 # ---------------------------------------------------------------- HTTP
 
-def http(url, data=None, headers=None, method=None, tries=6, timeout=300):
+# 6 forsoeg a 300 sekunder var 30 minutter paa et enkelt kald - mere end hele
+# byg-jobbets budget. SmartPack svarer normalt paa et sekund eller to.
+def http(url, data=None, headers=None, method=None, tries=4, timeout=45):
     for n in range(tries):
         try:
             h = dict(headers or {})
