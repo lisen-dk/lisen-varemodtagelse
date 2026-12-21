@@ -216,7 +216,16 @@ def hent_enkelt(s, stregkoder):
         r = d.get("resultat") or {}
         if isinstance(r, list):
             r = r[0] if r else {}
-        _gem_haendelser(s, k, r.get("haendelser") or [])
+        h = r.get("haendelser") or []
+        if h:
+            _gem_haendelser(s, k, h)
+        else:
+            # DAO svarede pent, men kender ingen scanninger: labelen er lavet,
+            # pakken aldrig indleveret. Det SKAL gemmes, ellers slaar vi den op
+            # igen ved hver koersel og naar aldrig igennem listen.
+            s["pakker"][k] = {"kode": "", "type": "", "tekst": "", "sted": "",
+                              "tid": "", "antal": 0, "set": time.strftime("%Y-%m-%d")}
+            _tael("enkelt_ingen_scanninger")
         if r.get("eta") and k in s["pakker"]:
             s["pakker"][k]["eta"] = str(r.get("eta"))
 

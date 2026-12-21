@@ -1341,8 +1341,14 @@ def dao_maaling(r, raw_ordrer):
     ind = {str(x.get("kode") or "") for x in (r.get("ventende") or [])
            if (x.get("fragt") or "") == "dao" or str(x.get("kode") or "").startswith("00057")}
     ind.discard("")
+    # raw_ordrer er de AABNE ordrer - de afsendte staar ikke i den. Dem henter
+    # vi for sig; det er netop de afsendte, kundeservice skal kunne se paa.
     ud = set()
-    for o in (raw_ordrer or []):
+    try:
+        afs = sp_sider("/order/list/?state=5,6&orderType=1&pageSize=300", maks=2)
+    except Exception:
+        afs = []
+    for o in afs:
         for pk in (o.get("packages") or []):
             t = str(pk.get("trackingNumber") or "")
             if t.startswith("00057") and not pk.get("isReturn"):
