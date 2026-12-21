@@ -276,6 +276,39 @@ td.thumb{width:48px;padding-right:0}
 .dr-s{font-size:12px;color:var(--ink2);min-width:0}
 .dr-d{font-size:11.5px;color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums}
 .dr-l{font-size:11.5px;white-space:nowrap}
+/* ---------- Retur: dagens tre tal ---------- */
+.dag3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:2px 0 8px}
+.d3-kilde{margin:0 0 16px}
+.d3{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px 14px;
+  display:flex;flex-direction:column;gap:2px}
+.d3-top{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+.d3 b{font-size:38px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px}
+.d3 b i{font-style:normal;font-size:15px;font-weight:400;color:var(--ink2);margin-left:3px}
+.d3-und{font-size:13px;color:var(--ink2)}
+.d3-fod{font-size:11.5px;color:var(--ink3);margin-top:6px}
+.d3-fod b{font-size:inherit;font-weight:700;color:var(--ink2)}
+.d3.nu{border-color:#9fd0a8;background:#f4faf5}
+.d3.nu b{color:#246b2e}
+.d3.tom b{color:var(--ink3)}
+.d3.vej{border-color:#e8d4a8;background:#fffcf5}
+.d3.vej b{color:#8a6414}
+.d3.plads{border-color:#c9b6dd;background:#faf7fd}
+.d3.plads b{color:#5b3f7a}
+.d3-note{margin:-2px 0 16px}
+@media (prefers-color-scheme:dark){
+  .d3.nu{background:#1d2f21;border-color:#39603f}   .d3.nu b{color:#a8dcb2}
+  .d3.vej{background:#352c17;border-color:#6b5a2c}  .d3.vej b{color:#edd39a}
+  .d3.plads{background:#2a2235;border-color:#55456b} .d3.plads b{color:#cdb6e6}
+}
+/* foldede lister: tallene er det vigtige, numrene er til opslag */
+details.fold>summary{cursor:pointer;list-style:none;padding:14px 18px;display:flex;
+  flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:'▸';color:var(--ink3);margin-right:4px;font-size:12px}
+details.fold[open]>summary::before{content:'▾'}
+details.fold>summary b{font-size:14.5px}
+details.fold>summary span{font-size:12px;color:var(--ink3)}
+details.fold>summary:hover b{color:var(--acc)}
 /* ---------- Leverandoerlogo ---------- */
 /* Logoerne er aflange (fx 800x281), saa en kvadratisk ramme goer dem
    unoedigt smaa. Rammen er derfor bred. Falder vi tilbage til varebilledet,
@@ -1495,74 +1528,94 @@ function visRetur(){
   const passer = s => !q || (s.ordre+' '+s.nr+' '+(s.fragt||'')).toLowerCase().includes(q);
   const vent = (R.ventende || []).filter(passer);
   const doede = (R.doede_sager || []).filter(passer);
-  // A/B/C. Tallene kommer fra DAO's sporing, ikke fra labelens alder.
-  // pk() skriver "12 pakker (19 varer)" - varetallet er det, der afgoer
-  // hvor laenge arbejdet tager, pakketallet hvor mange der skal aabnes.
+  // Tre tal, og kun tre. Siden skal kunne laeses paa fem sekunder af en, der
+  // lige er moedt ind: hvad staar her nu, hvad kommer, hvad mangler at komme
+  // paa plads. Listerne ligger foldet sammen nedenunder - de er til opslag,
+  // ikke til det foerste blik.
   const D = R.dao;
-  const pk = v => !v ? '0' : nf(v.sager) + (v.stk ? ' <i>(' + nf(v.stk) + (v.stk===1?' vare':' varer') + ')</i>' : '');
-  const paavej = D ? {sager:(D.terminal.sager + D.indleveret.sager),
-                      stk:(D.terminal.stk + D.indleveret.stk)} : null;
-  const sum = D
-    ? '<div class="flyt-sum">'+
-      '<div class="hoved"'+(D.leveret.sager?' ':'')+'><b class="num">'+pk(D.leveret)+'</b><span>står hos os – ikke behandlet endnu</span></div>'+
-      '<div><b class="num">'+pk(D.ude)+'</b><span>ude med bud – leveres i dag</span></div>'+
-      '<div><b class="num">'+pk(paavej)+'</b><span>på vej – hos DAO eller lige indleveret</span></div>'+
-      '<div><b class="num">'+nf(R.kasse_stk||0)+' <i>varer</i></b><span>behandlet – mangler at komme på plads</span></div></div>'+
-      (D.ikke_indleveret.sager||D.problem.sager||D.ukendt.sager
-        ? '<p class="hint" style="margin:-10px 0 18px">'+
-          (D.ikke_indleveret.sager?'<b>'+nf(D.ikke_indleveret.sager)+'</b> labels er aldrig indleveret hos DAO. ':'')+
-          (D.problem.sager?'<b>'+nf(D.problem.sager)+'</b> har et problem hos DAO (annulleret eller ikke afhentet i tide). ':'')+
-          (D.ukendt.sager?nf(D.ukendt.sager)+' er endnu ikke slået op hos DAO – de kommer med i løbet af de næste kørsler.':'')+
-          '</p>'
-        : '')
-    : '<div class="flyt-sum">'+
-      '<div class="hoved"><b class="num">'+nf(st.ventende||0)+'</b><span>ventende – pakken er ikke modtaget endnu</span></div>'+
-      '<div><b class="num">'+nf(st.faerdig||0)+'</b><span>færdigbehandlet</span></div>'+
-      '<div><b class="num">'+(R.median!=null?R.median+' dage':'–')+'</b><span>fra oprettet til færdig (median)</span></div>'+
-      '<div class="daemp"><b class="num">'+nf(R.kasse_stk||0)+'</b><span>varer i returkasserne</span></div></div>';
+  const enh = (n, e='pakke', f='pakker') => nf(n) + ' <i>' + (n === 1 ? e : f) + '</i>';
+  const varer = v => v && v.stk ? '<span class="d3-und">' + nf(v.stk) + (v.stk === 1 ? ' vare' : ' varer') + '</span>' : '';
+  const paavej = D ? {sager: D.terminal.sager + D.indleveret.sager,
+                      stk:   D.terminal.stk   + D.indleveret.stk} : null;
 
-  // Rækkerne i A- og B-sektionerne. Viser hvad DAO sidst har set og hvornår.
-  const daoRad = s => '<div class="dr">'+
-    '<div class="dr-h">'+(s.oid?ordA({id:s.oid, n:s.ordre||('#'+s.nr)}):esc(s.ordre||('#'+s.nr)))+
-      '<span class="sub">Forsendelse '+nf(s.nr)+'</span></div>'+
-    '<div class="dr-t"><b>'+nf(s.stk)+'</b><span>'+(s.stk===1?'vare':'varer')+'</span></div>'+
-    '<div class="dr-s">'+esc(s.dao_tekst||'')+'</div>'+
-    '<div class="dr-d">'+(s.dao_tid ? esc(kortDato(s.dao_tid.slice(0,10)))+' '+esc(s.dao_tid.slice(11,16)) : '—')+'</div>'+
-    (s.tt ? '<a class="dr-l" href="'+esc(s.tt)+'" target="_blank" rel="noopener">Spor →</a>' : '<span class="dr-l"></span>')+
+  const dagens = D ? '<div class="dag3">' +
+    '<div class="d3 ' + (D.leveret.sager ? 'nu' : 'tom') + '">' +
+      '<span class="d3-top">Modtaget — klar til behandling</span>' +
+      '<b>' + enh(D.leveret.sager) + '</b>' + varer(D.leveret) +
+      '<span class="d3-fod">' + (D.leveret.sager
+        ? 'Pakkerne står hos os nu' : 'Ingenting venter lige nu') + '</span></div>' +
+    '<div class="d3 vej">' +
+      '<span class="d3-top">På vej fra DAO</span>' +
+      '<b>' + enh(paavej.sager) + '</b>' + varer(paavej) +
+      '<span class="d3-fod">' + (D.ude.sager
+        ? 'heraf <b>' + nf(D.ude.sager) + '</b> ude med bud i dag'
+        : 'ingen er ude med bud endnu') + '</span></div>' +
+    '<div class="d3 plads">' +
+      '<span class="d3-top">Behandlet — skal på plads</span>' +
+      '<b>' + nf(R.kasse_stk || 0) + ' <i>varer</i></b>' +
+      '<span class="d3-und">i ' + nf((R.kasser || []).length) + ' totes</span>' +
+      '<span class="d3-fod">' + ((R.kasser || [])[0] && R.kasser[0].aeldst
+        ? 'ældste har ligget ' + dageSiden(R.kasser[0].aeldst) + ' dage'
+        : 'returkasserne på lageret') + '</span></div></div>' +
+    ((D.ikke_indleveret.sager || D.ukendt.sager)
+      ? '<p class="hint d3-note">' +
+        (D.ikke_indleveret.sager ? '<b>' + nf(D.ikke_indleveret.sager) + '</b> labels er aldrig indleveret hos DAO og tæller ikke med. ' : '') +
+        (D.ukendt.sager ? nf(D.ukendt.sager) + ' er endnu ikke slået op hos DAO.' : '') + '</p>'
+      : '')
+    : '<div class="flyt-sum">' +
+      '<div class="hoved"><b class="num">' + nf(st.ventende||0) + '</b><span>ventende – pakken er ikke modtaget endnu</span></div>' +
+      '<div><b class="num">' + nf(st.faerdig||0) + '</b><span>færdigbehandlet</span></div>' +
+      '<div><b class="num">' + nf(R.kasse_stk||0) + '</b><span>varer i returkasserne</span></div></div>';
+
+  const daoRad = s => '<div class="dr">' +
+    '<div class="dr-h">' + (s.oid ? ordA({id: s.oid, n: s.ordre || ('#' + s.nr)}) : esc(s.ordre || ('#' + s.nr))) +
+      '<span class="sub">Forsendelse ' + nf(s.nr) + '</span></div>' +
+    '<div class="dr-t"><b>' + nf(s.stk) + '</b><span>' + (s.stk === 1 ? 'vare' : 'varer') + '</span></div>' +
+    '<div class="dr-s">' + esc(s.dao_tekst || '') + '</div>' +
+    '<div class="dr-d">' + (s.dao_tid ? esc(kortDato(s.dao_tid.slice(0,10))) + ' ' + esc(s.dao_tid.slice(11,16)) : '—') + '</div>' +
+    (s.tt ? '<a class="dr-l" href="' + esc(s.tt) + '" target="_blank" rel="noopener">Spor →</a>' : '<span class="dr-l"></span>') +
     '</div>';
 
+  // Listerne er foldet sammen. Varemodtagelsen skal se tallene, ikke ordrenumrene.
+  const fold = (aaben, titel, under, indhold) =>
+    '<section class="hels-panel"><details class="fold"' + (aaben ? ' open' : '') + '>' +
+      '<summary><b>' + titel + '</b><span>' + under + '</span></summary>' + indhold + '</details></section>';
+
   const sekA = (D && D.liste_leveret.length)
-    ? '<section class="hels-panel b3"><h2><small>Ankommet</small>Står hos os – mangler at blive behandlet</h2>'+
-      '<p class="hint">DAO har kvitteret for leveringen, men SmartPack har sagen som ventende. Pakkerne er altså her. Ældste levering øverst.</p>'+
-      D.liste_leveret.filter(passer).map(daoRad).join('')+
-      '</section>' : '';
+    ? fold(!!q, 'Pakker der står hos os',
+        nf(D.leveret.sager) + ' pakker · ' + nf(D.leveret.stk) + ' varer · ældste levering øverst',
+        '<p class="hint">DAO har kvitteret for leveringen, men SmartPack har sagen som ventende.</p>' +
+        D.liste_leveret.filter(passer).map(daoRad).join('')) : '';
 
   const sekB = (D && (D.liste_ude.length || D.liste_terminal.length))
-    ? '<section class="hels-panel b2"><h2><small>På vej</small>Kommer i dag eller i morgen</h2>'+
-      '<p class="hint">"Ude med bud" lander i dag. "Hos DAO" er nået til terminalen og kommer typisk næste hverdag.</p>'+
-      D.liste_ude.filter(passer).map(daoRad).join('')+
-      D.liste_terminal.filter(passer).slice(0,60).map(daoRad).join('')+
-      (D.liste_terminal.length>60?'<p class="hint" style="margin:10px 18px 0">Kun de 60 ældste hos DAO vises.</p>':'')+
-      '</section>' : '';
+    ? fold(false, 'Pakker på vej',
+        nf(paavej.sager) + ' pakker · "ude med bud" lander i dag, "hos DAO" typisk næste hverdag',
+        D.liste_ude.filter(passer).map(daoRad).join('') +
+        D.liste_terminal.filter(passer).slice(0,60).map(daoRad).join('') +
+        (D.liste_terminal.length > 60 ? '<p class="hint" style="margin:10px 18px 0">Kun de 60 ældste hos DAO vises.</p>' : '')) : '';
+
   const liste = returAlle ? vent : vent.slice(0,40);
   const dliste = doedAlle ? doede : doede.slice(0,40);
-  return '<p class="hint">'+(D
-      ? 'Sagerne kommer fra SmartPack, men <b>hvor pakken er</b> kommer fra DAO\'s sporing. En sag er ventende, fra kunden opretter returen og får sin QR-kode, til pakken er modtaget på lageret. Fordi returnerne er labelless, findes der ingen pakke, før kunden faktisk afleverer den – og det er netop dét, DAO kan fortælle os.'
-      : 'Returpakker fra SmartPack. En sag er <b>ventende</b>, fra kunden opretter returen og får en label, til pakken er modtaget på lageret – ældste øverst. Labels, der er mere end '+dd+' dage gamle, er flyttet ned i en egen liste: der er sjældent en pakke på vej, og de tæller ikke med i tallene. SmartPack kender ikke pakken undervejs, så "Spor pakken" åbner fragtfirmaets Track &amp; Trace.')+
+  // Tallene foerst. Forklaringen staar nedenunder, for den skal ikke staa i
+  // vejen for en, der lige er moedt ind og bare vil vide, hvor travlt der er.
+  return dagens +
+    '<p class="hint d3-kilde">'+(D
+      ? 'Sagerne kommer fra SmartPack, hvor pakkerne er fra DAO\'s sporing.'
+      : 'Returpakker fra SmartPack. Labels over '+dd+' dage ligger i en egen liste.')+
       (st.modtaget?' '+nf(st.modtaget)+' er modtaget og under behandling.':'')+
       (st.aflyst?' '+nf(st.aflyst)+' er aflyst.':'')+'</p>'+
-    sum+ sekA + sekB +
+    sekA + sekB +
     '<section class="hels-panel b2"><h2><small>Udvikling</small>Oprettede og færdigbehandlede pr. dag</h2>'+
       returGraf()+
       (R.snit!=null?'<p class="hels-und" style="margin-top:10px;font-weight:400;color:var(--ink2)">'+nf(R.behandlet)+' sager er behandlet i perioden. Der går typisk <b>'+R.median+' dage</b> fra kunden opretter returen, til den er færdig (gennemsnit '+R.snit+').</p>':'')+
     '</section>'+
-    '<section class="hels-panel"><h2><small>Ventende</small>Retursager, vi mangler at modtage</h2>'+
-      '<div class="knaprad" style="margin:12px 0 0"><span class="tal" style="align-self:center;font-size:13px;color:var(--ink2)">'+nf(vent.length)+' sager · '+nf(vent.reduce((a,s)=>a+s.stk,0))+' varer · oprettet inden for '+dd+' dage</span></div>'+
+    '<section class="hels-panel"><details class="fold"'+(q?' open':'')+'>'+
+      '<summary><b>Alle ventende retursager</b><span>'+nf(vent.length)+' sager · '+nf(vent.reduce((a,s)=>a+s.stk,0))+' varer · oprettet inden for '+dd+' dage</span></summary>'+
       (liste.length ? liste.map(returSag).join('')+
         (vent.length>liste.length?'<button type="button" class="koe-mere" id="ret-mere">Vis alle '+nf(vent.length)+' sager →</button>':'')+
         (R.flere_ventende?'<p class="hint" style="margin:10px 18px 0">Kun de '+nf((R.ventende||[]).length)+' ældste sager vises.</p>':'')
         : '<div class="empty">Ingen ventende retursager'+(q?' matcher.':'.')+'</div>')+
-    '</section>'+
+    '</details></section>'+
     '<section class="hels-panel"><details class="ret-doed"'+(q&&doede.length?' open':'')+'>'+
       '<summary><b>Formentlig aldrig afsendt</b><span>'+nf(R.doede||0)+' sager · '+nf(R.doed_stk||0)+' varer · oprettet for over '+dd+' dage siden</span></summary>'+
       '<p class="hint">Kunden har oprettet returen og fået en label, men pakken er stadig ikke kommet ind. SmartPack kan ikke se, om pakken er indleveret hos fragtfirmaet, så alderen er det eneste holdepunkt – og en label, der er ubrugt så længe, er sjældent en pakke på vej. De ligger derfor her i stedet for på arbejdslisten og tæller hverken med i tallet øverst eller på RETUR-knappen. Kommer pakken alligevel, dukker sagen op under Modtaget af sig selv.</p>'+
@@ -1571,7 +1624,8 @@ function visRetur(){
         (R.flere_doede?'<p class="hint" style="margin:10px 18px 0">Kun de '+nf((R.doede_sager||[]).length)+' ældste vises.</p>':'')
         : '<div class="empty">Ingen'+(q?' matcher.':'.')+'</div>')+
     '</details></section>'+
-    '<section class="hels-panel b3"><h2><small>På lageret</small>Returkasser, der venter på at komme på plads</h2>'+
+    '<section class="hels-panel b3"><details class="fold">'+
+      '<summary><b>Returkasserne</b><span>'+nf(R.kasse_stk||0)+' varer i '+nf((R.kasser||[]).length)+' totes</span></summary>'+
       '<div class="hels-top">'+
         '<div class="hels-tal"><b class="num">'+nf(R.kasse_stk||0)+'</b><span>stk i returkasserne</span></div>'+
         '<div class="hels-tal"><b class="num">'+nf((R.kasser||[]).length)+'</b><span>kasser i brug</span></div>'+
@@ -1583,7 +1637,7 @@ function visRetur(){
             '<span>'+nf(k.stk)+' stk · '+nf(k.linjer)+(k.linjer===1?' vare':' varer')+'</span>'+
             (a!=null?'<span>ældste '+(a<=0?'i dag':a+' dage')+'</span>':'')+'</div>';
         }).join('')+'</div>' : '<div class="empty">Returkasserne er tomme.</div>')+
-    '</section>';
+    '</details></section>';
 }
 
 // ---------------------------------------------------------------- Butikkens lager
