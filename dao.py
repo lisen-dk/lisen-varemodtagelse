@@ -37,7 +37,9 @@ STATE = os.path.join(HER, "state", "dao.json")
 # Hoejst saa mange enkeltopslag pr. koersel. Stroemmen klarer det loebende
 # arbejde; enkeltopslag er kun til at fylde huller, saa de maa gerne tage
 # flere koersler om at indhente sig selv.
-MAKS_ENKELT = int(os.environ.get("DAO_MAKS_ENKELT") or 120)
+# 120 sprang bygningens tidsgraense paa 18 minutter - hvert opslag tager et
+# par sekunder, og bygningen bruger i forvejen 7-9 minutter paa SmartPack.
+MAKS_ENKELT = int(os.environ.get("DAO_MAKS_ENKELT") or 40)
 
 # Haendelsens pakketype -> hvilken kodetabel der gaelder.
 TYPE_TIL_TABEL = {"home": "direkte", "shop": "pakkeshop", "natxpress": "natxpress"}
