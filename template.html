@@ -337,7 +337,7 @@ details.fold>summary:hover b{color:var(--acc)}
 }
 /* ---------- Ankommet, men ikke modtaget ---------- */
 .ankliste{display:flex;flex-direction:column;gap:8px}
-.ar{display:grid;grid-template-columns:minmax(0,1.6fr) auto auto auto;gap:10px 14px;align-items:center;
+.ar{display:grid;grid-template-columns:26px 88px minmax(0,1.5fr) auto auto auto;gap:10px 14px;align-items:center;
   background:var(--panel);border:1px solid #9fd0a8;border-radius:9px;padding:10px 13px}
 .ar-h b{font-size:14px}
 .ar-h .sub{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px}
@@ -345,6 +345,14 @@ details.fold>summary:hover b{color:var(--acc)}
 .ar-t b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 .ar-t span{font-size:10.5px;color:var(--ink3)}
 .ar-t b.god{color:#246b2e}
+.ar .nr{font-size:12px;color:var(--ink3);text-align:center;font-variant-numeric:tabular-nums}
+.ar.har .nr{color:var(--acc);font-weight:700}
+.ar.har{border-color:#9fd0a8}
+.ar-t b.nul{color:var(--ink3);font-weight:400}
+.d3.sen{border-color:#e3b3b3;background:#fdf6f6}
+.d3.sen b{color:#8d3030}
+@media (prefers-color-scheme:dark){.d3.sen{background:#33201f;border-color:#6d3b39}.d3.sen b{color:#e9b0ad}}
+@media (max-width:860px){.ar{grid-template-columns:26px 72px minmax(0,1fr) auto auto}.ar>:last-child{grid-column:3/-1;text-align:left}}
 .itile.ank{border-color:#9fd0a8}
 .itile.ank b{color:#246b2e}
 @media (prefers-color-scheme:dark){
@@ -845,7 +853,11 @@ function levGrupper(liste){
   liste.forEach(p => { const k = p.lev || 'Ukendt leverandør'; if (!m.has(k)) m.set(k, []); m.get(k).push(p); });
   return [...m.entries()]
     .map(([lev, ps]) => ({lev, ps: ps.slice().sort((a,b)=>a.dato.localeCompare(b.dato))}))
-    .sort((a,b) => b.ps.length - a.ps.length || a.ps[0].dato.localeCompare(b.ps[0].dato));
+    // Den leverandoer, hvor flest kunder venter, skal pakkes ud foerst - ikke
+    // den, der tilfaeldigvis har flest PO'er paa vej.
+    .sort((a,b) => ordreSaet(b.ps).size - ordreSaet(a.ps).size
+                || b.ps.length - a.ps.length
+                || a.ps[0].dato.localeCompare(b.ps[0].dato));
 }
 
 // GLS' status for en PO. Returnerer tom streng, når der intet er at vise.
@@ -902,27 +914,37 @@ function erAnkommet(p){
   return !!(t && t.kendt > 0 && t.leveret === t.kendt && p.stk > 0);
 }
 
-function ankRad(p){
+// Raekkefoelgen er det vigtige: oeverst staar den, hvor flest kunder har ventet
+// laengst. Hvor laenge kassen har staaet hos os kommer bagefter - en gammel
+// kasse uden ordrer paa haster mindre end en ny kasse med ti kunder paa.
+function ankRad(p, i){
   const t = meta(p).tt;
   const dag = t.sidst ? t.sidst.slice(0, 10) : '';
   const siden = dag ? dageMellem(dag, I_DAG) : 0;
-  return '<div class="ar">' +
+  return '<div class="ar' + (p.ordrer.length ? ' har' : '') + '">' +
+    '<span class="nr">' + (i + 1) + '</span>' + levLogo(p.lev, p.img || meta(p).img) +
     '<div class="ar-h"><b>' + esc(p.lev) + '</b>' +
       '<span class="sub"><a href="' + SP_PO(p.id) + '" target="_blank" rel="noopener">PO ' + p.id + '</a>' +
-      (p.ref ? ' · ' + esc(p.ref) : '') + '</span></div>' +
-    '<div class="ar-t"><b class="god">' + nf(t.kendt) + '</b><span>' +
-      (t.kendt === 1 ? 'kollo leveret' : 'kolli leveret') + '</span></div>' +
-    '<div class="ar-t"><b>' + nf(p.stk) + '</b><span>stk mangler i SmartPack</span></div>' +
-    '<div class="ar-t"><b' + (siden >= 3 ? ' class="haster"' : '') + '>' +
-      (dag ? kortDato(dag) : '—') + '</b><span>' +
-      (dag ? (siden === 0 ? 'i dag' : siden === 1 ? '1 dag siden' : siden + ' dage siden') : 'ukendt') +
-      '</span></div></div>';
+      (p.ref ? ' · ' + esc(p.ref) : '') + ' · ' + nf(t.kendt) + (t.kendt === 1 ? ' kollo' : ' kolli') + '</span></div>' +
+    '<div class="ar-t"><b>' + nf(p.stk) + '</b><span>stk at modtage</span></div>' +
+    '<div class="ar-t">' + (p.ordrer.length
+      ? '<b class="haster">' + p.ordrer.length + '</b><span>' + (p.ordrer.length === 1 ? 'ordre venter' : 'ordrer venter') + '</span>'
+      : '<b class="nul">0</b><span>ordrer venter</span>') + '</div>' +
+    '<div class="ar-t">' + (p.ordrer.length
+      ? '<b' + (dageSiden(p.aeldst) >= 5 ? ' class="haster"' : '') + '>' + dageSiden(p.aeldst) + ' d</b><span>ældste ordre</span>'
+      : '<b' + (siden >= 3 ? ' class="haster"' : '') + '>' + (dag ? siden + ' d' : '—') + '</b><span>stået hos os</span>') +
+    '</div></div>';
 }
 
 function visIdag(){
   const aabne  = prio;
-  const ankommet = aabne.filter(erAnkommet)
-    .sort((a,b) => (meta(a).tt.sidst || '').localeCompare(meta(b).tt.sidst || ''));
+  // Ventende kundeordrer foerst (aeldste ordre oeverst), derefter efter hvor
+  // laenge kassen har staaet uaabnet.
+  const efterHast = (a,b) =>
+    (b.ordrer.length > 0) - (a.ordrer.length > 0) ||
+    (a.ordrer.length ? a.aeldst.localeCompare(b.aeldst) : 0) ||
+    (meta(a).tt && meta(b).tt ? (meta(a).tt.sidst || '').localeCompare(meta(b).tt.sidst || '') : 0);
+  const ankommet = aabne.filter(erAnkommet).sort(efterHast);
   const idag   = aabne.filter(p => spand(p.dato) === 'today');
   // Ankomne PO'er hoerer ikke til her: raadet nedenfor er "ret datoen", og det er
   // forkert for varer, der allerede staar paa hylden. De har deres egen sektion.
@@ -931,30 +953,43 @@ function visIdag(){
   const haster = aabne.filter(p => p.ordrer.length).sort((a,b) => a.aeldst.localeCompare(b.aeldst) || b.ordrer.length - a.ordrer.length);
   const alleOrd = ordreSaet(aabne);
 
-  const tiles = '<div class="itiles">' +
-    '<div class="itile"><b>' + aabne.length + "</b><span>åbne PO'er</span><i>" + nf(sumStk(aabne)) + ' stk mangler at blive leveret</i></div>' +
-    '<div class="itile' + (idag.length ? ' nu' : '') + '"><b>' + idag.length + '</b><span>ventes i dag</span><i>' +
-      (idag.length ? nf(sumStk(idag)) + ' stk fra ' + levGrupper(idag).length + ' leverandører' : 'ingen leveringer planlagt i dag') + '</i></div>' +
-    '<div class="itile' + (sent.length ? ' sen' : '') + '"><b>' + sent.length + '</b><span>forsinkede</span><i>' +
-      (sent.length ? 'ældste ' + dageMellem(sent[0].dato, I_DAG) + ' dage over tiden' : 'alt er til tiden') + '</i></div>' +
-    '<div class="itile' + (alleOrd.size ? ' nu' : '') + '"><b>' + alleOrd.size + '</b><span>kundeordrer venter</span><i>' +
-      (haster.length ? 'fordelt på ' + haster.length + " PO'er" : 'ingen ordrer venter på varer') + '</i></div>' +
-    (ankommet.length
-      ? '<div class="itile ank"><b>' + ankommet.length + '</b><span>ankommet, ikke modtaget</span><i>' +
-        nf(sumStk(ankommet)) + ' stk står hos os</i></div>'
-      : '') + '</div>';
+  // Tre tal: hvad staar her, hvad kommer i dag, hvad er vi bagud med. Resten
+  // af siden er listerne til dem.
+  const ordAnk = ordreSaet(ankommet), ordIdag = ordreSaet(idag);
+  const lev = (n, e='levering', f='leveringer') => nf(n) + ' <i>' + (n === 1 ? e : f) + '</i>';
+  const stk = l => l.length ? '<span class="d3-und">' + nf(sumStk(l)) + ' stk</span>' : '';
+
+  const tiles = '<div class="dag3">' +
+    '<div class="d3 ' + (ankommet.length ? 'nu' : 'tom') + '">' +
+      '<span class="d3-top">Ankommet — skal bare på plads</span>' +
+      '<b>' + lev(ankommet.length) + '</b>' + stk(ankommet) +
+      '<span class="d3-fod">' + (!ankommet.length ? 'Intet står og venter'
+        : ordAnk.size ? '<b>' + ordAnk.size + '</b> ' + (ordAnk.size === 1 ? 'kundeordre venter' : 'kundeordrer venter') + ' på dem — tag dem i rækkefølgen nedenfor'
+        : 'ingen kundeordrer venter på dem') + '</span></div>' +
+    '<div class="d3 ' + (idag.length ? 'vej' : 'tom') + '">' +
+      '<span class="d3-top">Kommer ind i dag</span>' +
+      '<b>' + lev(idag.length) + '</b>' + stk(idag) +
+      '<span class="d3-fod">' + (!idag.length ? 'ingen leveringer planlagt i dag'
+        : 'fra ' + levGrupper(idag).length + ' leverandører' +
+          (ordIdag.size ? ' · <b>' + ordIdag.size + '</b> ' + (ordIdag.size === 1 ? 'ordre venter' : 'ordrer venter') + ' på dem' : '')) + '</span></div>' +
+    '<div class="d3 ' + (sent.length ? 'sen' : 'tom') + '">' +
+      '<span class="d3-top">Forsinket — kom ikke</span>' +
+      '<b>' + lev(sent.length) + '</b>' + stk(sent) +
+      '<span class="d3-fod">' + (sent.length
+        ? 'ældste er ' + dageMellem(sent[0].dato, I_DAG) + ' dage over tiden · kan dukke op når som helst'
+        : 'alt er til tiden') + '</span></div></div>';
 
   const sek0 = ankommet.length
     ? '<section class="isek"><h2>Ankommet — mangler at blive modtaget</h2>' +
-      '<p class="hint">Transportøren har kvitteret for leveringen, men SmartPack mangler stadig varerne. ' +
-      'De står altså hos os. Indtil PO\'en er modtaget, viser webshoppen forudbestilling på varer, ' +
-      'vi har på hylden, og kundeservice svarer efter en dato, der er passeret.</p>' +
+      '<p class="hint">Transportøren har kvitteret, men SmartPack mangler varerne — de står altså hos os. ' +
+      '<b>Tag dem oppefra og ned:</b> øverst er dem, hvor kunder har ventet længst. ' +
+      'Indtil PO\'en er modtaget, viser webshoppen forudbestilling på varer, vi har på hylden.</p>' +
       '<div class="ankliste">' + ankommet.map(ankRad).join('') + '</div></section>'
     : '';
 
   const sek1 = '<section class="isek"><h2>Kommer i dag</h2>' +
     (idag.length
-      ? '<p class="hint">Samlet pr. leverandør, så flere forsendelser fra samme hus står ét sted.</p>' +
+      ? '<p class="hint">Samlet pr. leverandør, så flere forsendelser fra samme hus står ét sted. Øverst står den, flest kunder venter på.</p>' +
         '<div class="levliste">' + levGrupper(idag).map(g => levKort(g, false)).join('') + '</div>'
       : '<div class="empty">Ingen PO\'er er sat til at lande i dag. Kig på de forsinkede nedenfor — de kan dukke op når som helst.</div>') +
     (sent.length ? '<p class="hint">Dertil ' + sent.length + ' forsinkede, som også kan komme i dag.</p>' : '') +
@@ -977,7 +1012,9 @@ function visIdag(){
       : '<div class="empty">Ingen kundeordrer venter på varer lige nu.</div>') +
     '</section>';
 
-  const sek3 = '<section class="isek"><h2>Forsinket — ret datoen</h2>' +
+  const sek3 = '<section class="isek"><details class="fold">' +
+    '<summary><b>Forsinket — ret datoen</b><span>' + nf(sent.length) + ' PO\'er · ' + nf(sumStk(sent)) +
+      ' stk · kontorarbejde, ikke lagerarbejde</span></summary>' +
     (sent.length
       ? '<p class="hint">Datoen her er den, resten af huset regner med: webshoppen viser forudbestilling efter den, og kundeservice svarer efter den. Står den forkert, lover vi noget, vi ikke holder. Ring til leverandøren, og ret datoen her — den gemmes direkte i SmartPack.</p>' +
         '<div class="senliste">' + sent.map(p => {
@@ -998,7 +1035,7 @@ function visIdag(){
             '<div class="sr-ret">Forventet ' + datoFelt(p) + '</div></div>';
         }).join('') + '</div>'
       : '<div class="empty">Ingen forsinkede PO\'er. Flot.</div>') +
-    '</section>';
+    '</details></section>';
 
   return tiles + sek0 + sek1 + sek2 + sek3;
 }
