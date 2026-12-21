@@ -273,3 +273,76 @@ def fordeling(pakker, koder, udvalg=None, navn="alle"):
     for (kode, tekst), antal in sorted(t.items(), key=lambda kv: -kv[1])[:25]:
         linjer.append(f"   {antal:>5}  {kode:<14} {tekst[:60]}")
     return "\n".join(linjer)
+
+
+# ---------------------------------------------------------------- Tilstand
+#
+# Koderne herunder er set i RIGTIGE data, ikke afskrevet fra dokumentationen -
+# DAO's egen kodeliste stopper ved 42 for pakkeshop, men 48, 49, 481 og 491
+# findes i praksis. Derfor gemmer vi ogsaa haendelsens egen tekst.
+#
+# FAELDEN: det samme tal betyder ikke det samme. Shop/11 er "Ankommet til
+# terminal", Home/11 er "Pakke afleveret". Derfor altid (type, kode).
+
+LEVERET_SHOP = {"491"}                      # Leveret
+LEVERET_HOME = {"11", "13", "20", "24"}     # afleveret / leveret
+LEVERET_NAT = {"09", "9"}
+UDE_SHOP = {"481"}                          # Ude til levering
+TERMINAL_SHOP = {"11", "28", "48", "49", "16", "27", "10", "12", "13", "15", "18"}
+INDLEVERET_SHOP = {"25", "29", "26", "23"}
+PROBLEM_SHOP = {"3", "41", "30"}            # annulleret, ikke afhentet, forkert shop
+# Kun label lavet - pakken har aldrig vaeret i DAO's haender
+KUN_LABEL_SHOP = {"1", "4", "5"}
+KUN_LABEL_HOME = {"1", "4"}
+
+
+def tilstand(p):
+    """Hvor er pakken? Ét ord, som siden kan regne med.
+
+    leveret        - afleveret hos modtageren (os, for en retur)
+    ude            - ude med bud i dag
+    terminal       - hos DAO, lander typisk naeste hverdag
+    indleveret     - kunden har afleveret den, paa vej mod terminal
+    ikke_indleveret- label lavet, men DAO har aldrig faaet pakken
+    problem        - annulleret, ikke afhentet i tide, fejlsorteret
+    ukendt         - vi har ikke slaaet den op endnu
+    """
+    if not p:
+        return "ukendt"
+    if not p.get("antal"):
+        return "ikke_indleveret"
+    kode = str(p.get("kode") or "")
+    t = str(p.get("type") or "").lower()
+    if t == "home":
+        if kode in LEVERET_HOME:
+            return "leveret"
+        if kode in KUN_LABEL_HOME:
+            return "ikke_indleveret"
+        return "terminal"
+    if t == "natxpress":
+        return "leveret" if kode in LEVERET_NAT else "terminal"
+    # Shop er langt det almindeligste for returneringer
+    if kode in LEVERET_SHOP:
+        return "leveret"
+    if kode in UDE_SHOP:
+        return "ude"
+    if kode in PROBLEM_SHOP:
+        return "problem"
+    if kode in KUN_LABEL_SHOP:
+        return "ikke_indleveret"
+    if kode in INDLEVERET_SHOP:
+        return "indleveret"
+    if kode in TERMINAL_SHOP:
+        return "terminal"
+    return "terminal"
+
+
+TILSTAND_TEKST = {
+    "leveret": "Leveret hos os",
+    "ude": "Ude med bud i dag",
+    "terminal": "Hos DAO",
+    "indleveret": "Indleveret af kunden",
+    "ikke_indleveret": "Aldrig indleveret",
+    "problem": "Problem hos DAO",
+    "ukendt": "Ikke slået op endnu",
+}

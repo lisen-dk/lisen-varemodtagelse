@@ -1334,45 +1334,57 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
     return ud
 
 
-def dao_maaling(r, raw_ordrer):
-    """Henter DAO-haendelser og rapporterer fordelingen. Ingen stregkoder ud."""
-    if not dao.klar():
-        return "DAO: ingen noegler"
-    ind = {str(x.get("kode") or "") for x in (r.get("ventende") or [])
-           if (x.get("fragt") or "") == "dao" or str(x.get("kode") or "").startswith("00057")}
-    ind.discard("")
-    # raw_ordrer er de AABNE ordrer - de afsendte staar ikke i den. Dem henter
-    # vi for sig; det er netop de afsendte, kundeservice skal kunne se paa.
-    ud = set()
-    try:
-        afs = sp_sider("/order/list/?state=5,6&orderType=1&pageSize=300", maks=2)
-    except Exception:
-        afs = []
-    for o in afs:
-        for pk in (o.get("packages") or []):
-            t = str(pk.get("trackingNumber") or "")
-            if t.startswith("00057") and not pk.get("isReturn"):
-                ud.add(t)
-    # VIGTIGT: maal ogsaa paa de FAERDIGBEHANDLEDE. Maaler vi kun paa de
-    # ventende, har vi per konstruktion sorteret alle de ankomne fra - og saa
-    # kan vi ikke se, hvilken kode der betyder "afleveret hos os".
-    faerdig = set()
-    try:
-        for x in sp_get("/returnshipment/list?pageSize=300").get("data") or []:
-            if tal(x.get("state")) == 3:
-                t = str(((x.get("package") or {}).get("trackingNumber")) or "")
-                if t:
-                    faerdig.add(t)
-    except Exception:
-        pass
+def dao_paa_retur(r):
+    """Saetter DAO-tilstand paa hver ventende retursag og regner A/B/C sammen.
 
-    pakker, koder = dao.opdater(ind | ud | faerdig)
-    dele = [
-        dao.fordeling(pakker, koder, faerdig, "RETUR FAERDIGBEHANDLET (ankommet med sikkerhed)"),
-        dao.fordeling(pakker, koder, ind, "RETUR undervejs (ventende sager)"),
-        dao.fordeling(pakker, koder, ud, "UD til kunder (nyligt afsendte)"),
-    ]
-    return "\n\n".join(dele) + "\n\n" + dao.diag_tekst()
+    A  leveret hos os, men SmartPack har den stadig som ventende
+    B  ude med bud i dag, eller hos DAO og lander naeste hverdag
+    C  behandlet og lagt i returkasse, men ikke sat paa plads (fra lageret)
+
+    Returnerer ogsaa de aldrig indleverede - dem gaettede vi foer paa ud fra
+    labelens alder; nu ved vi det, fordi DAO aldrig har set pakken.
+    """
+    ventende = r.get("ventende") or []
+    if not dao.klar():
+        r["dao"] = None
+        return "DAO: ingen noegler"
+
+    koder = {str(x.get("kode") or "") for x in ventende}
+    koder.discard("")
+    pakker, _k = dao.opdater(koder)
+
+    spande = {}
+    for sag in ventende:
+        t = dao.tilstand(pakker.get(str(sag.get("kode") or "")))
+        sag["dao"] = t
+        p = pakker.get(str(sag.get("kode") or "")) or {}
+        sag["dao_tid"] = (p.get("tid") or "")[:16]
+        sag["dao_tekst"] = p.get("tekst") or dao.TILSTAND_TEKST.get(t, "")
+        spande.setdefault(t, []).append(sag)
+
+    def saml(navn):
+        liste = spande.get(navn) or []
+        return {"sager": len(liste), "stk": tal(sum(s.get("stk") or 0 for s in liste))}
+
+    r["dao"] = {
+        "leveret": saml("leveret"),
+        "ude": saml("ude"),
+        "terminal": saml("terminal"),
+        "indleveret": saml("indleveret"),
+        "ikke_indleveret": saml("ikke_indleveret"),
+        "problem": saml("problem"),
+        "ukendt": saml("ukendt"),
+        # listerne selv - kun det siden viser
+        "liste_leveret": sorted(spande.get("leveret") or [],
+                                key=lambda s: s.get("dao_tid") or "")[:200],
+        "liste_ude": sorted(spande.get("ude") or [],
+                            key=lambda s: s.get("dao_tid") or "")[:200],
+        "liste_terminal": sorted(spande.get("terminal") or [],
+                                 key=lambda s: s.get("dao_tid") or "")[:200],
+    }
+    tal_linjer = ", ".join(f"{k}={v['sager']}" for k, v in r["dao"].items()
+                           if isinstance(v, dict))
+    return "DAO paa returneringer: " + tal_linjer + "\n" + dao.diag_tekst()
 
 
 def beregn(raw_po, raw_ordrer, lager=None, detaljer=None, salg=None):
@@ -1613,7 +1625,7 @@ def main():
     # Lige nu kun en maaling: vi skal se hvilke slut-haendelser der optraeder i
     # praksis, foer vi afgoer hvilken kode der betyder "ankommet hos os".
     global DAO_MAALING
-    DAO_MAALING = dao_maaling(d["retur"], raw_ordrer)
+    DAO_MAALING = dao_paa_retur(d["retur"])
     d["butikslager"] = beregn_butikslager(lager, varer, (salg or {}).get("solgt"))
     d["genopfyld"] = beregn_genopfyld(lager, varer, butikssalg, (salg or {}).get("solgt"))
     d["analyse"] = beregn_analyse(lager, varer, butikssalg, (salg or {}).get("solgt"),
