@@ -226,7 +226,7 @@ td.thumb{width:48px;padding-right:0}
 .lev-tal{display:flex;gap:12px;font-size:11.5px;color:var(--ink2);white-space:nowrap}
 .lev-tal b{font-size:14px;font-weight:700;color:var(--ink)}
 .lev-tal .haster b{color:var(--acc)}
-.ir{display:grid;grid-template-columns:38px minmax(0,1.4fr) auto auto;gap:4px 12px;align-items:center;
+.ir{display:grid;grid-template-columns:88px minmax(0,1.4fr) auto auto;gap:4px 12px;align-items:center;
   padding:10px 14px;border-top:1px solid var(--line2)}
 .ir:first-of-type{border-top:0}
 .ir-h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12.5px;min-width:0}
@@ -236,7 +236,7 @@ td.thumb{width:48px;padding-right:0}
 .ir-o .sub{display:block;color:var(--ink3);font-size:10.5px}
 .haster{color:var(--acc);font-weight:700}
 .hasteliste,.senliste{display:flex;flex-direction:column;gap:8px}
-.hr{display:grid;grid-template-columns:26px 38px minmax(0,1.5fr) auto auto auto auto;gap:12px;align-items:center;
+.hr{display:grid;grid-template-columns:26px 88px minmax(0,1.5fr) auto auto auto auto;gap:12px;align-items:center;
   background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 13px}
 .hr .nr{font-size:13px;font-weight:700;color:var(--ink3);text-align:center}
 .hr-h{min-width:0}
@@ -277,14 +277,23 @@ td.thumb{width:48px;padding-right:0}
 .dr-d{font-size:11.5px;color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums}
 .dr-l{font-size:11.5px;white-space:nowrap}
 /* ---------- Leverandoerlogo ---------- */
-.llogo{display:flex;align-items:center;justify-content:center;width:46px;height:46px;flex:0 0 46px;
-  background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:4px}
+/* Logoerne er aflange (fx 800x281), saa en kvadratisk ramme goer dem
+   unoedigt smaa. Rammen er derfor bred. Falder vi tilbage til varebilledet,
+   bliver den kvadratisk igen - et portraetfoto maa ikke beskaeres paa tvaers. */
+.llogo{display:flex;align-items:center;justify-content:center;width:88px;height:46px;
+  background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:4px 7px}
 .llogo img{max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply}
 .llogo .llogo-fb{display:none}
-.llogo.fejl .llogo-fb{display:block;max-width:100%;max-height:100%;object-fit:cover;
-  border-radius:5px;mix-blend-mode:normal}
-.llogo.fejl i{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
-  font-style:normal;font-size:13px;font-weight:600;color:var(--ink3);letter-spacing:.5px}
+.llogo.fejl{width:46px;margin:0 21px;padding:0;border-color:transparent;background:none}
+.llogo.fejl .llogo-fb{display:block;width:46px;height:46px;object-fit:cover;
+  border-radius:6px;mix-blend-mode:normal}
+.llogo.fejl i{display:flex;align-items:center;justify-content:center;width:46px;height:46px;
+  font-style:normal;font-size:13px;font-weight:600;color:var(--ink3);letter-spacing:.5px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+@media (max-width:860px){
+  .llogo{width:72px}
+  .llogo.fejl{width:46px;margin:0 13px}
+}
 @media (prefers-color-scheme:dark){
   .llogo{background:#f6f4f2}
 }
@@ -322,11 +331,11 @@ td.thumb{width:48px;padding-right:0}
 }
 .sr-ret{font-size:11.5px;color:var(--ink2);display:flex;align-items:center;gap:8px;white-space:nowrap}
 @media (max-width:860px){
-  .hr{grid-template-columns:26px 38px minmax(0,1fr) auto;row-gap:8px}
+  .hr{grid-template-columns:26px 72px minmax(0,1fr) auto;row-gap:8px}
   .hr-d{grid-column:3/5}
   .sr{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
   .sr-spor,.sr-ret{grid-column:1/3}
-  .ir{grid-template-columns:38px minmax(0,1fr);row-gap:4px}
+  .ir{grid-template-columns:72px minmax(0,1fr);row-gap:4px}
   .ir-t,.ir-o{grid-column:2;text-align:left}
 }
 .po-tbl tr.aendret td{background:color-mix(in srgb,var(--today-bg) 70%,transparent)}
