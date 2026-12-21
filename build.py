@@ -50,6 +50,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import sporing
 import retur
+import dao
 
 SP_BASE = "https://lisen.smartpack.dk/api/v1"
 PBKDF2_ITER = 310000
@@ -58,6 +59,8 @@ SALT = b"lisen-varemodtagelse/v1"
 # Cloudflare-Workeren, som dashboardet sender datoændringer til
 WORKER_URL = os.environ.get("WORKER_URL") or "https://lisen-varemodtagelse.lone-c5f.workers.dev"
 TEST_DIR = os.environ.get("TEST_DIR")
+# Maalingen hoerer ikke hjemme i den krypterede side - den fylder kun.
+DAO_MAALING = "DAO: ikke koert"
 HER = os.path.dirname(os.path.abspath(__file__))
 UD = os.path.join(HER, "site")
 SIDE_BASE = os.environ.get("SIDE_BASE") or "/lisen-varemodtagelse/"
@@ -234,6 +237,9 @@ def retur_sag(x):
         "fa": (x.get("finishedAt") or "")[:19],
         "stk": tal(sum(float(l.get("quantity") or 0) for l in (x.get("lines") or []))),
         "fragt": retur_fragt(pk.get("trackingUrl")), "tt": pk.get("trackingUrl") or "",
+        # Stregkoden er noeglen til DAO. Den er ikke en kundeoplysning - det er
+        # pakkens nummer - men den vises ikke paa siden, kun brugt til opslag.
+        "kode": str(pk.get("trackingNumber") or ""),
     }
 
 
@@ -1328,6 +1334,27 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
     return ud
 
 
+def dao_maaling(r, raw_ordrer):
+    """Henter DAO-haendelser og rapporterer fordelingen. Ingen stregkoder ud."""
+    if not dao.klar():
+        return "DAO: ingen noegler"
+    ind = {str(x.get("kode") or "") for x in (r.get("ventende") or [])
+           if (x.get("fragt") or "") == "dao" or str(x.get("kode") or "").startswith("00057")}
+    ind.discard("")
+    ud = set()
+    for o in (raw_ordrer or []):
+        for pk in (o.get("packages") or []):
+            t = str(pk.get("trackingNumber") or "")
+            if t.startswith("00057") and not pk.get("isReturn"):
+                ud.add(t)
+    pakker, koder = dao.opdater(ind | ud)
+    dele = [
+        dao.fordeling(pakker, koder, ind, "RETUR undervejs (ventende sager)"),
+        dao.fordeling(pakker, koder, ud, "UD til kunder (nyligt afsendte)"),
+    ]
+    return "\n\n".join(dele) + "\n\n" + dao.diag_tekst()
+
+
 def beregn(raw_po, raw_ordrer, lager=None, detaljer=None, salg=None):
     # PO'er i et enkelt format
     pos = []
@@ -1561,6 +1588,12 @@ def main():
 
     d = beregn(raw_po, raw_ordrer, lager, varer, salg)
     d["retur"] = beregn_retur(hent_retur(), retur_kasser)
+
+    # DAO: hvor er pakkerne? Baade returneringer paa vej ind og forsendelser ud.
+    # Lige nu kun en maaling: vi skal se hvilke slut-haendelser der optraeder i
+    # praksis, foer vi afgoer hvilken kode der betyder "ankommet hos os".
+    global DAO_MAALING
+    DAO_MAALING = dao_maaling(d["retur"], raw_ordrer)
     d["butikslager"] = beregn_butikslager(lager, varer, (salg or {}).get("solgt"))
     d["genopfyld"] = beregn_genopfyld(lager, varer, butikssalg, (salg or {}).get("solgt"))
     d["analyse"] = beregn_analyse(lager, varer, butikssalg, (salg or {}).get("solgt"),
@@ -1627,6 +1660,8 @@ def main():
         rtekst = f"Retur-sonden fejlede: {type(e).__name__}"
     with open(os.path.join(UD, "retur-status.txt"), "w", encoding="utf-8") as f:
         f.write(rtekst + "\n")
+    with open(os.path.join(UD, "dao-status.txt"), "w", encoding="utf-8") as f:
+        f.write(DAO_MAALING + "\n")
     log("Retur-sonde skrevet")
 
 
