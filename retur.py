@@ -36,6 +36,7 @@ DAO_BASE = "https://api.dao.as"
 # Taellere til fejlsoegning. Kun tal og statusord - aldrig stregkoder,
 # kundenavne eller noegler: filen her ender offentligt ved siden af siden.
 DIAG = {}
+RH_FEJL = ""
 
 
 def _tael(hvad, n=1):
@@ -97,6 +98,11 @@ def rh_side(side=1, limit=100, status=None):
     })
     _tael(f"rh_{kode}")
     if kode != 200:
+        # Gem ReversHeros egen fejlbesked, saa vi kan se OM det er tokenet,
+        # adgangen eller stien der er gal. Beskeden er deres tekst, ikke vores
+        # noegle - men vi klipper den kort for en sikkerheds skyld.
+        global RH_FEJL
+        RH_FEJL = (krop or b"")[:200].decode("utf-8", "replace").replace("\n", " ")
         return None
     return _json(krop)
 
@@ -170,6 +176,15 @@ def probe():
         d = rh_side(side=1, limit=100)
         if d is None:
             L.append("ReversHero: kaldet gik ikke igennem")
+            if RH_FEJL:
+                L.append("  deres svar: " + RH_FEJL)
+            # proev ogsaa den anden dokumenterede sti, saa vi kan se om det er
+            # stien eller adgangen der er problemet
+            for alt in ("rma/search?query=test", "search"):
+                k2, b2 = _http(f"{RH_BASE}/{alt}", headers={
+                    "Authorization": "Bearer " + os.environ["REVERSHERO_TOKEN"],
+                    "Accept": "application/json"})
+                L.append(f"  /{alt.split('?')[0]} -> {k2} {(b2 or b'')[:120].decode('utf-8','replace')}")
         else:
             L.append("ReversHero topnoegler: " + ", ".join(sorted(d.keys()))
                      if isinstance(d, dict) else f"ReversHero svar er {type(d).__name__}")
