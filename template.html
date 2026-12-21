@@ -349,6 +349,10 @@ details.fold>summary:hover b{color:var(--acc)}
 .ar.har .nr{color:var(--acc);font-weight:700}
 .ar.har{border-color:#9fd0a8}
 .ar-t b.nul{color:var(--ink3);font-weight:400}
+.d3.ord{border-color:#a9c2dd;background:#f5f9fd}
+.d3.ord b{color:#2b5580}
+.d3-und b.d3-ja{font-size:17px;font-weight:700;color:#246b2e}
+@media (prefers-color-scheme:dark){.d3.ord{background:#1d2733;border-color:#3f5a78}.d3.ord b{color:#a9cbed}.d3-und b.d3-ja{color:#a8dcb2}}
 .d3.sen{border-color:#e3b3b3;background:#fdf6f6}
 .d3.sen b{color:#8d3030}
 @media (prefers-color-scheme:dark){.d3.sen{background:#33201f;border-color:#6d3b39}.d3.sen b{color:#e9b0ad}}
@@ -956,6 +960,16 @@ function visIdag(){
   // Tre tal: hvad staar her, hvad kommer i dag, hvad er vi bagud med. Resten
   // af siden er listerne til dem.
   const ordAnk = ordreSaet(ankommet), ordIdag = ordreSaet(idag);
+
+  // Hvor mange kundeordrer der rent faktisk bliver frie af dagens arbejde.
+  // build.py har allerede regnet ud, hvilken PO der spaerrer hver presell-ordre
+  // - den sidste vare, der mangler (max af varernes PO-datoer). Derfor er det
+  // her et eksakt tal og ikke et skoen: en ordre, der ogsaa venter paa en PO,
+  // vi ikke faar ind i dag, taeller ikke med.
+  const venterPaaVarer = KOE.filter(o => o.g === 'po' || o.g === 'ingenpo');
+  const idagPo = new Set(ankommet.concat(idag).map(p => p.id));
+  const frigives = KOE.filter(o => o.g === 'po' && idagPo.has(o.po));
+  const udenPo = KOE.filter(o => o.g === 'ingenpo');
   const lev = (n, e='levering', f='leveringer') => nf(n) + ' <i>' + (n === 1 ? e : f) + '</i>';
   const stk = l => l.length ? '<span class="d3-und">' + nf(sumStk(l)) + ' stk</span>' : '';
 
@@ -972,6 +986,15 @@ function visIdag(){
       '<span class="d3-fod">' + (!idag.length ? 'ingen leveringer planlagt i dag'
         : 'fra ' + levGrupper(idag).length + ' leverandører' +
           (ordIdag.size ? ' · <b>' + ordIdag.size + '</b> ' + (ordIdag.size === 1 ? 'ordre venter' : 'ordrer venter') + ' på dem' : '')) + '</span></div>' +
+    '<div class="d3 ' + (frigives.length ? 'ord' : 'tom') + '">' +
+      '<span class="d3-top">Kundeordrer der venter på varer</span>' +
+      '<b>' + nf(venterPaaVarer.length) + ' <i>' + (venterPaaVarer.length === 1 ? 'ordre' : 'ordrer') + '</i></b>' +
+      (frigives.length
+        ? '<span class="d3-und">heraf <b class="d3-ja">' + nf(frigives.length) + '</b> kan færdiggøres i dag</span>'
+        : '<span class="d3-und">ingen bliver fri af dagens leveringer</span>') +
+      '<span class="d3-fod">' + (udenPo.length
+        ? '<b>' + nf(udenPo.length) + '</b> venter på varer, der ikke står på nogen åben PO'
+        : 'alle venter på en kendt PO') + '</span></div>' +
     '<div class="d3 ' + (sent.length ? 'sen' : 'tom') + '">' +
       '<span class="d3-top">Forsinket — kom ikke</span>' +
       '<b>' + lev(sent.length) + '</b>' + stk(sent) +
