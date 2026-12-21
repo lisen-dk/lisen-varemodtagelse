@@ -1897,12 +1897,16 @@ function render(){
   $('#omraadenavn').textContent = nu.navn;
   document.title = nu.navn + ' · Lisen';
   saetAdresse(nu);
-  // Hvert område har sine egne bånd øverst
-  $('#stats').hidden = nu.k !== 'vare';
-  $('#band').hidden = nu.k !== 'vare';
+  // Hvert område har sine egne bånd øverst. Paa "I dag" skjuler vi dem: de tre
+  // store tal paa fanen siger det samme, og to raekker noegletal oven paa
+  // hinanden er praecis det, der goer siden uoverskuelig for en, der lige er
+  // moedt ind. De andre faner bruger stat-felterne som filtre, saa der bliver de.
+  const idagFane = nu.k === 'vare' && state.tab === 'idag';
+  $('#stats').hidden = nu.k !== 'vare' || idagFane;
+  $('#band').hidden = nu.k !== 'vare' || idagFane;
   $('#flytband').hidden = nu.k !== 'hel';
   $('#butikband').hidden = nu.k !== 'but';
-  if (nu.k === 'vare') $('#stats').innerHTML = statsHtml();
+  if (nu.k === 'vare' && !idagFane) $('#stats').innerHTML = statsHtml();
   $('#hovednav').innerHTML = KAT.map(k=>{
     const c = katTal(k.k);
     return '<button type="button" data-kat="'+k.k+'" aria-selected="'+(k.k===nu.k)+'">'+esc(k.navn)+
