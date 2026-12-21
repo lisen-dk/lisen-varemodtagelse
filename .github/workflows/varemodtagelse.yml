@@ -59,6 +59,10 @@ jobs:
           # PostNord: Soya (French Laundry, Statebird) sender den vej via DSV.
           # Deres 20-cifrede SSCC-numre kan GLS ikke slaa op.
           POSTNORD_API_KEY: ${{ secrets.POSTNORD_API_KEY }}
+          # Returneringer: ReversHero ved hvilke der findes, DAO hvor pakken er.
+          REVERSHERO_TOKEN: ${{ secrets.REVERSHERO_TOKEN }}
+          DAO_KUNDEID: ${{ secrets.DAO_KUNDEID }}
+          DAO_KODE: ${{ secrets.DAO_KODE }}
         run: python3 build.py
 
       - name: Gem salgstal

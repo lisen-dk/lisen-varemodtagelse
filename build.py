@@ -49,6 +49,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import sporing
+import retur
 
 SP_BASE = "https://lisen.smartpack.dk/api/v1"
 PBKDF2_ITER = 310000
@@ -1616,6 +1617,17 @@ def main():
     with open(os.path.join(UD, "gls-status.txt"), "w", encoding="utf-8") as f:
         f.write(sporing.diag_tekst() + "\n")
     log(sporing.diag_tekst())
+
+    # Sonde for returneringerne (ReversHero + DAO). Midlertidig: den skal vise
+    # os feltnavne og statusord, saa vi kan bygge paa det rigtige frem for at
+    # gaette. Kun noeglenavne, statusord og antal - ingen kunde- eller pakkedata.
+    try:
+        rtekst = retur.probe() + "\n\n" + retur.diag_tekst()
+    except Exception as e:
+        rtekst = f"Retur-sonden fejlede: {type(e).__name__}"
+    with open(os.path.join(UD, "retur-status.txt"), "w", encoding="utf-8") as f:
+        f.write(rtekst + "\n")
+    log("Retur-sonde skrevet")
 
 
 if __name__ == "__main__":
