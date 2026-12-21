@@ -1353,8 +1353,22 @@ def dao_maaling(r, raw_ordrer):
             t = str(pk.get("trackingNumber") or "")
             if t.startswith("00057") and not pk.get("isReturn"):
                 ud.add(t)
-    pakker, koder = dao.opdater(ind | ud)
+    # VIGTIGT: maal ogsaa paa de FAERDIGBEHANDLEDE. Maaler vi kun paa de
+    # ventende, har vi per konstruktion sorteret alle de ankomne fra - og saa
+    # kan vi ikke se, hvilken kode der betyder "afleveret hos os".
+    faerdig = set()
+    try:
+        for x in sp_get("/returnshipment/list?pageSize=300").get("data") or []:
+            if tal(x.get("state")) == 3:
+                t = str(((x.get("package") or {}).get("trackingNumber")) or "")
+                if t:
+                    faerdig.add(t)
+    except Exception:
+        pass
+
+    pakker, koder = dao.opdater(ind | ud | faerdig)
     dele = [
+        dao.fordeling(pakker, koder, faerdig, "RETUR FAERDIGBEHANDLET (ankommet med sikkerhed)"),
         dao.fordeling(pakker, koder, ind, "RETUR undervejs (ventende sager)"),
         dao.fordeling(pakker, koder, ud, "UD til kunder (nyligt afsendte)"),
     ]
