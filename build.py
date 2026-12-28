@@ -1430,6 +1430,7 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
 
 # Saettes af dao_paa_retur, saa kundeservice kan genbruge de samme opslag.
 DAO_PAKKER = {}
+KS_DIAG = "ikke koert"
 # En pakke pakket i dag er ikke scannet endnu, og det er helt normalt. Foerst
 # naar den har ligget et par dage, er der noget at tage fat i.
 KS_DAGE = int(os.environ.get("KS_DAGE") or 2)
@@ -1458,6 +1459,20 @@ def beregn_kundeservice(udg, pakker):
                           "tekst": pk.get("tekst") or "", "tid": (pk.get("tid") or "")[:16]})
     for v in spande.values():
         v.sort(key=lambda x: (-x["alder"], x["nr"]))
+    # Diagnose: passer SmartPacks udgaaende trackingnumre overhovedet paa de
+    # stregkoder, DAO kender? Kun former og tal - aldrig selve numrene.
+    global KS_DIAG
+    kender = set(pakker or {})
+    laengder = collections.Counter(len(k) for k in (udg or {}))
+    med_haendelser = sum(1 for k in (udg or {}) if (pakker.get(k) or {}).get("antal"))
+    KS_DIAG = ("udgaaende=%d · i DAO-state=%d · med haendelser=%d · DAO kender i alt=%d\n"
+               "  laengdefordeling udgaaende: %s\n"
+               "  laengdefordeling DAO-kendte: %s\n"
+               "  tilstande: %s"
+               % (len(udg or {}), sum(1 for k in (udg or {}) if k in kender), med_haendelser, len(kender),
+                  dict(laengder.most_common()),
+                  dict(collections.Counter(len(k) for k in kender).most_common(6)),
+                  {t: len(v) for t, v in sorted(spande.items())}))
     fast = [x for x in spande["ikke_indleveret"] if x["alder"] >= KS_DAGE]
     haenger = [x for x in (spande["terminal"] + spande["indleveret"] + spande["ude"])
                if x["alder"] >= KS_HAENG]
@@ -1856,6 +1871,9 @@ def main():
     with open(os.path.join(UD, "sidst.json"), "w", encoding="utf-8") as f:
         json.dump({"hentet": d["hentet"], "retur": d["retur"].get("hentet") or "",
                    "omfang": d.get("omfang") or "alt"}, f, separators=(",", ":"))
+
+    with open(os.path.join(UD, "ks-status.txt"), "w", encoding="utf-8") as f:
+        f.write(KS_DIAG + "\n")
 
     # Hvor gik byggetiden hen? Rene tal, ingen data - filen ligger offentligt.
     with open(os.path.join(UD, "tider.txt"), "w", encoding="utf-8") as f:
