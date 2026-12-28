@@ -349,6 +349,12 @@ details.fold>summary:hover b{color:var(--acc)}
 .ar.har .nr{color:var(--acc);font-weight:700}
 .ar.har{border-color:#9fd0a8}
 .ar-t b.nul{color:var(--ink3);font-weight:400}
+.d3-knap{display:inline-block;align-self:flex-start;margin-top:10px;font-size:12px;font-weight:600;
+  text-decoration:none;color:var(--acc);border:1px solid currentColor;border-radius:99px;padding:4px 11px}
+.d3-knap:hover{background:var(--acc);color:#fff;border-color:var(--acc)}
+.d3.rek .d3-knap{color:#7a3e6d}
+.d3.rek .d3-knap:hover{background:#7a3e6d;color:#fff;border-color:#7a3e6d}
+@media (prefers-color-scheme:dark){.d3.rek .d3-knap{color:#e0b4d6}.d3.rek .d3-knap:hover{background:#e0b4d6;color:#2e2130}}
 .d3.rek{border-color:#d9b8d2;background:#fcf6fb}
 .d3.rek b{color:#7a3e6d}
 .d3 b.d3-tom{color:var(--ink3);font-weight:400}
@@ -1887,6 +1893,12 @@ function ksRad(x){
                                      : '<span class="sub">DAO har intet registreret</span>') + '</div></div>';
 }
 
+// Direkte til listen i ReversHero, saa kundeservice kan gaa fra tal til arbejde
+// uden at lede. Staar paa kortet ogsaa naar tallet mangler - saa er linket det
+// eneste, der virker.
+const REK_URL = 'https://returns.revershero.com/admin/claims';
+const rekLink = t => '<a class="d3-knap" href="' + REK_URL + '" target="_blank" rel="noopener">' + t + ' →</a>';
+
 function rekKort(){
   const r = KS.rek;
   if (!r){
@@ -1894,7 +1906,8 @@ function rekKort(){
       '<span class="d3-top">Reklamationer der venter</span>' +
       '<b class="d3-tom">—</b>' +
       '<span class="d3-fod">Ikke tilsluttet endnu. ReversHeros API afviser os udefra, ' +
-      'så tallet kan ikke hentes automatisk.</span></div>';
+      'så tallet kan ikke hentes automatisk.</span>' +
+      rekLink('Se dem i ReversHero') + '</div>';
   }
   const v = r.venter || {};
   const dele = Object.keys(v).map(k => nf(v[k]) + ' ' + esc(REK_NAVN[k] || k.toLowerCase()));
@@ -1905,7 +1918,8 @@ function rekKort(){
     '<span class="d3-fod">' + (r.antal
       ? 'venter på godkendelse eller afvisning'
       : 'ingenting venter lige nu') +
-      (r.hentet ? ' · hentet ' + esc(fmtTid(r.hentet)) : '') + '</span></div>';
+      (r.hentet ? ' · hentet ' + esc(fmtTid(r.hentet)) : '') + '</span>' +
+    rekLink(r.antal ? 'Behandl i ReversHero' : 'Åbn ReversHero') + '</div>';
 }
 const REK_NAVN = {PENDING_APPROVAL: 'til godkendelse', PENDING_REVIEW: 'til gennemsyn',
                   PENDING_PAYMENT: 'afventer betaling', IN_REPAIR: 'til reparation'};
