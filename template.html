@@ -353,6 +353,17 @@ details.fold>summary:hover b{color:var(--acc)}
 .d3.ord b{color:#2b5580}
 .d3-und b.d3-ja{font-size:17px;font-weight:700;color:#246b2e}
 @media (prefers-color-scheme:dark){.d3.ord{background:#1d2733;border-color:#3f5a78}.d3.ord b{color:#a9cbed}.d3-und b.d3-ja{color:#a8dcb2}}
+.ksliste{display:flex;flex-direction:column;gap:6px;padding:0 18px 16px}
+.ksr{display:grid;grid-template-columns:minmax(0,1.1fr) auto auto minmax(0,1.3fr);gap:8px 14px;
+  align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+.ksr.gl{border-color:#e3b3b3}
+.ksr-h b,.ksr-h a{font-size:13.5px}
+.ksr-h .sub,.ksr-s .sub{display:block;font-size:11px;color:var(--ink3)}
+.ksr-k code{font-size:11.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.ksr-t{text-align:right;white-space:nowrap}
+.ksr-t b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.ksr-s{font-size:12px;color:var(--ink2)}
+@media (max-width:860px){.ksr{grid-template-columns:minmax(0,1fr) auto}.ksr-s{grid-column:1/-1}}
 .d3.sen{border-color:#e3b3b3;background:#fdf6f6}
 .d3.sen b{color:#8d3030}
 @media (prefers-color-scheme:dark){.d3.sen{background:#33201f;border-color:#6d3b39}.d3.sen b{color:#e9b0ad}}
@@ -1856,6 +1867,68 @@ function visPopulaere(){
 
 // Genopfyldning: solgt i butikken, men ikke på hylden længere
 const GF = D.genopfyld || {varer:[], dage:7};
+
+// ---------------------------------------------------------------- Kundeservice
+const KS = D.kundeservice || {i_alt:0, fast:[], fast_antal:0, haenger:[], haenger_antal:0,
+                              leveret:0, ukendt:0, problem:0, unge:0, dage:14, graense:2, haeng_graense:5};
+
+function ksRad(x){
+  return '<div class="ksr' + (x.alder >= 7 ? ' gl' : '') + '">' +
+    '<div class="ksr-h">' + (x.oid ? ordA({id:x.oid, n:x.nr || ('#' + x.oid)}) : esc(x.nr || '—')) +
+      '<span class="sub">' + esc(x.metode || 'DAO') + '</span></div>' +
+    '<div class="ksr-k"><code>' + esc(x.kode) + '</code></div>' +
+    '<div class="ksr-t"><b' + (x.alder >= 7 ? ' class="haster"' : '') + '>' + nf(x.alder) + ' d</b>' +
+      '<span>siden afsendt</span></div>' +
+    '<div class="ksr-s">' + (x.tekst ? esc(x.tekst) + (x.tid ? ' <span class="sub">' + esc(x.tid.replace('T',' ')) + '</span>' : '')
+                                     : '<span class="sub">DAO har intet registreret</span>') + '</div></div>';
+}
+
+function visKundeservice(){
+  const passer = x => !q || (x.nr + ' ' + x.kode).toLowerCase().includes(q);
+  const fast = KS.fast.filter(passer), haeng = KS.haenger.filter(passer);
+
+  const kort = '<div class="dag3">' +
+    '<div class="d3 ' + (KS.fast_antal ? 'sen' : 'tom') + '">' +
+      '<span class="d3-top">Meldt afsendt — aldrig scannet hos DAO</span>' +
+      '<b>' + nf(KS.fast_antal) + ' <i>' + (KS.fast_antal === 1 ? 'pakke' : 'pakker') + '</i></b>' +
+      '<span class="d3-fod">' + (KS.fast_antal
+        ? 'Kunden har fået besked om, at ordren er afsendt. Pakken står stadig hos os.'
+        : 'Alt det, vi har meldt afsendt, er kommet af sted.') + '</span></div>' +
+    '<div class="d3 ' + (KS.haenger_antal ? 'vej' : 'tom') + '">' +
+      '<span class="d3-top">Hænger undervejs</span>' +
+      '<b>' + nf(KS.haenger_antal) + ' <i>' + (KS.haenger_antal === 1 ? 'pakke' : 'pakker') + '</i></b>' +
+      '<span class="d3-fod">hos DAO i over ' + KS.haeng_graense + ' dage uden at være leveret</span></div>' +
+    '<div class="d3 tom">' +
+      '<span class="d3-top">Kommet frem</span>' +
+      '<b>' + nf(KS.leveret) + ' <i>pakker</i></b>' +
+      '<span class="d3-und">af ' + nf(KS.i_alt) + ' sendt på ' + KS.dage + ' dage</span>' +
+      '<span class="d3-fod">' + (KS.ukendt ? nf(KS.ukendt) + ' er endnu ikke slået op hos DAO' : 'alle er slået op') + '</span></div></div>';
+
+  const note = '<p class="hint d3-kilde">Ordrerne kommer fra SmartPack, sporingen fra DAO. ' +
+    'En pakke tæller først med som problem, når den har ligget i <b>' + KS.graense + ' dage</b> — ' +
+    'en pakke pakket i dag er ikke scannet endnu, og det er normalt' +
+    (KS.unge ? ' (' + nf(KS.unge) + ' er for nye til at tælle med)' : '') + '. ' +
+    '<b>Claims fra ReversHero mangler stadig</b> — deres API afviser os udefra, så det tal kan ikke hentes automatisk endnu.</p>';
+
+  const sekA = '<section class="hels-panel"><details class="fold" open>' +
+    '<summary><b>Står hos os — kunden tror, den er på vej</b><span>' + nf(fast.length) +
+      ' pakker · ældste øverst</span></summary>' +
+    (fast.length
+      ? '<p class="hint">DAO har aldrig scannet pakken. Enten er labelen lavet uden at pakken kom med, ' +
+        'eller også står den stadig på lageret. Tjek den fysisk, før I svarer kunden.</p>' +
+        '<div class="ksliste">' + fast.map(ksRad).join('') + '</div>'
+      : '<div class="empty">Ingenting ligger og venter.</div>') +
+    '</details></section>';
+
+  const sekB = haeng.length
+    ? '<section class="hels-panel"><details class="fold">' +
+      '<summary><b>Hænger hos DAO</b><span>' + nf(haeng.length) + ' pakker · over ' + KS.haeng_graense + ' dage undervejs</span></summary>' +
+      '<p class="hint">Scannet ind hos DAO, men ikke leveret. Her er det DAO, der skal rykkes — ikke lageret.</p>' +
+      '<div class="ksliste">' + haeng.map(ksRad).join('') + '</div></details></section>'
+    : '';
+
+  return kort + note + sekA + sekB;
+}
 let gfKun = true;   // som udgangspunkt kun dem, der kan hentes på lagrene
 
 function visGenopfyld(){
@@ -1967,6 +2040,7 @@ const KAT = [
   {k:'ret',   navn:'Retur',          url:'retur',          faner:['retur']},
   {k:'hel',   navn:'Helsinge',       url:'helsinge',       faner:['hels','flyt','kunhel']},
   {k:'but',   navn:'Butik',          url:'butik',          faner:['butik','butlager','butpop','genopfyld','analyse']},
+  {k:'ks',    navn:'Kundeservice',   url:'kundeservice',   faner:['ks']},
 ];
 const BASE = '__BASE__', START = '__START__';
 if (START && KAT.some(k=>k.faner.includes(START))) state.tab = START;
@@ -1975,7 +2049,7 @@ function saetAdresse(k){
 }
 const FANENAVN = {idag:'I dag', prio:'Prioritet', allepo:"Alle PO'er", dage:'Ankomster', varer:'Presell-varer',
   uden:'Presell uden PO', koe:'Ordrer i kø', retur:'Returneringer', hels:'Overblik',
-  flyt:'Flyt fra Helsinge', kunhel:'Kun i Helsinge', butik:'Hent til ordrer', butlager:'Butikkens lager', butpop:'Populært lige nu', genopfyld:'Genopfyldning', analyse:'Analyse'};
+  flyt:'Flyt fra Helsinge', kunhel:'Kun i Helsinge', butik:'Hent til ordrer', butlager:'Butikkens lager', butpop:'Populært lige nu', genopfyld:'Genopfyldning', analyse:'Analyse', ks:'Pakker der ikke kom af sted'};
 let sidsteFane = {};
 try { sidsteFane = JSON.parse(localStorage.getItem('lv_faner') || '{}') || {}; } catch(_){}
 const katFor = t => KAT.find(k => k.faner.includes(t)) || KAT[0];
@@ -1983,11 +2057,11 @@ function faneTal(t){
   return {prio:D.po.length, allepo:AP.length, dage:null, varer:D.varer.length, uden:D.uden_po.length,
     koe:koeVenter, retur:(D.retur&&D.retur.stat?D.retur.stat.ventende:0),
     hels:H.ordrer.filter(o=>o.kun).length, flyt:F.ordrer.length, kunhel:khVar,
-    butik:B.filter(x=>x.nu>0).length, butlager:BL.produkter, butpop:(BL.populaere||[]).length, genopfyld:(GF.udsolgt_kan||0), analyse:null}[t];
+    butik:B.filter(x=>x.nu>0).length, butlager:BL.produkter, butpop:(BL.populaere||[]).length, genopfyld:(GF.udsolgt_kan||0), analyse:null, ks:KS.fast_antal}[t];
 }
 function katTal(k){
   return {vare:D.po.length, pluk:koeVenter, ret:(D.retur&&D.retur.stat?D.retur.stat.ventende:0),
-    hel:H.ordrer.filter(o=>o.kun).length+F.ordrer.length, but:B.filter(x=>x.nu>0).length}[k];
+    hel:H.ordrer.filter(o=>o.kun).length+F.ordrer.length, but:B.filter(x=>x.nu>0).length, ks:KS.fast_antal}[k];
 }
 function gemFane(){
   sidsteFane[katFor(state.tab).k] = state.tab;
@@ -2033,7 +2107,7 @@ function render(){
     $('#fresh').innerHTML = FRESH_STD;
     $('#fresh').classList.toggle('gammel', FRESH_GAMMEL);
   }
-  $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse}[state.tab] || visPrio)();
+  $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse, ks:visKundeservice}[state.tab] || visPrio)();
 }
 
 document.addEventListener('click', e=>{

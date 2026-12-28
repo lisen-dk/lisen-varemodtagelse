@@ -422,6 +422,14 @@ SALG_BAGUD = int(os.environ.get("SALG_BAGUD") or 2)       # højst så mange sid
 SALG_FIL = os.path.join(HER, "state", "salg.json")
 SALG_STATES = "5,6"   # 5 = pakket, 6 = afsluttet
 
+# Udgaaende kolli til kundeservice. Samles op gratis, mens salget alligevel
+# sider gennem de afsendte ordrer, og lagres som returlisten: lidt ad gangen,
+# beskaaret til vinduet. Formaalet er den ene ting, hverken SmartPack eller DAO
+# kan sige alene - vi har meldt ordren afsendt, men DAO har aldrig scannet
+# pakken. Saa staar den et sted paa lageret, og kunden venter forgaeves.
+UDG_FIL = os.path.join(HER, "state", "udgaaende.json")
+UDG_SET = {}
+
 
 def _salg_side(nr):
     return sp_get(f"/order/list/?orderType=1&state={SALG_STATES}&pageSize=300&p={nr}").get("data") or []
@@ -435,6 +443,19 @@ def _salg_tael(ordrer, gemt, graense):
         if dag and (not aeldst or dag < aeldst):
             aeldst = dag
         oid = str(o.get("id"))
+        # Kolli opsamles for alle ordrer paa siden - ogsaa dem salget allerede
+        # har talt - ellers ville de kun blive set den ene gang, de var nye.
+        if dag and dag >= graense and not o.get("isReturn"):
+            for pk in (o.get("packages") or []):
+                if pk.get("isReturn"):
+                    continue
+                kode = str(pk.get("trackingNumber") or "").strip()
+                if not kode:
+                    continue
+                UDG_SET[kode] = {"nr": o.get("orderNo") or o.get("name") or "",
+                                 "oid": oid, "dag": dag,
+                                 "sendt": (pk.get("createdAt") or "")[:19],
+                                 "metode": (pk.get("deliveryMethodName") or "")[:40]}
         if not dag or dag < graense or oid in gemt["ordrer"] or o.get("isReturn"):
             continue
         gemt["ordrer"][oid] = dag
@@ -495,6 +516,23 @@ def hent_salg():
         json.dump(gemt, open(SALG_FIL, "w"), separators=(",", ":"))
     except Exception as e:
         log(f"Kunne ikke gemme salgstal: {e}")
+
+    # De udgaaende kolli lagres samlet. Listen vokser over et par koersler, til
+    # vinduet er daekket - praecis som returlisten.
+    udg = {}
+    try:
+        udg = json.load(open(UDG_FIL))
+    except Exception:
+        pass
+    udg.update(UDG_SET)
+    udg = {k: v for k, v in udg.items() if (v.get("dag") or "") >= graense}
+    try:
+        json.dump(udg, open(UDG_FIL, "w"), separators=(",", ":"))
+    except Exception as e:
+        log(f"Kunne ikke gemme udgaaende kolli: {e}")
+    UDG_SET.clear()
+    UDG_SET.update(udg)
+    log(f"Udgaaende kolli: {len(udg)} i vinduet ({SALG_DAGE} dage)")
     solgt = collections.Counter()
     for dagbog in gemt["dage"].values():
         solgt.update(dagbog)
@@ -1390,6 +1428,51 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
     return ud
 
 
+# Saettes af dao_paa_retur, saa kundeservice kan genbruge de samme opslag.
+DAO_PAKKER = {}
+# En pakke pakket i dag er ikke scannet endnu, og det er helt normalt. Foerst
+# naar den har ligget et par dage, er der noget at tage fat i.
+KS_DAGE = int(os.environ.get("KS_DAGE") or 2)
+KS_HAENG = int(os.environ.get("KS_HAENG") or 5)
+
+
+def beregn_kundeservice(udg, pakker):
+    """Udgaaende kolli set fra kundeservice.
+
+    Den ene ting hverken SmartPack eller DAO kan svare paa hver for sig: ordren
+    staar som afsendt hos os, men DAO har aldrig scannet pakken. Saa ligger den
+    et sted paa lageret, mens kunden venter paa noget, vi har kvitteret for.
+    """
+    idag = datetime.now(timezone.utc).date()
+    spande = collections.defaultdict(list)
+    for kode, m in (udg or {}).items():
+        pk = pakker.get(kode) or {}
+        t = dao.tilstand(pk) if pakker else "ukendt"
+        try:
+            alder = (idag - datetime.strptime(m.get("dag") or "", "%Y-%m-%d").date()).days
+        except Exception:
+            alder = 0
+        spande[t].append({"kode": kode, "nr": m.get("nr") or "", "oid": m.get("oid") or "",
+                          "dag": m.get("dag") or "", "alder": alder,
+                          "metode": m.get("metode") or "",
+                          "tekst": pk.get("tekst") or "", "tid": (pk.get("tid") or "")[:16]})
+    for v in spande.values():
+        v.sort(key=lambda x: (-x["alder"], x["nr"]))
+    fast = [x for x in spande["ikke_indleveret"] if x["alder"] >= KS_DAGE]
+    haenger = [x for x in (spande["terminal"] + spande["indleveret"] + spande["ude"])
+               if x["alder"] >= KS_HAENG]
+    haenger.sort(key=lambda x: -x["alder"])
+    return {
+        "i_alt": len(udg or {}), "dage": SALG_DAGE,
+        "graense": KS_DAGE, "haeng_graense": KS_HAENG,
+        "fast": fast[:150], "fast_antal": len(fast),
+        "haenger": haenger[:150], "haenger_antal": len(haenger),
+        "leveret": len(spande["leveret"]), "ukendt": len(spande["ukendt"]),
+        "problem": len(spande["problem"]),
+        "unge": len(spande["ikke_indleveret"]) - len(fast),
+    }
+
+
 def dao_paa_retur(r, kun_gemt=False):
     """Saetter DAO-tilstand paa hver ventende retursag og regner A/B/C sammen.
 
@@ -1408,6 +1491,8 @@ def dao_paa_retur(r, kun_gemt=False):
     koder = {str(x.get("kode") or "") for x in ventende}
     koder.discard("")
     pakker, _k = dao.opdater(koder, kun_gemt=kun_gemt)
+    global DAO_PAKKER
+    DAO_PAKKER = pakker
 
     spande = {}
     for sag in ventende:
@@ -1708,6 +1793,11 @@ def main():
     DAO_MAALING = _t("dao", dao_paa_retur, d["retur"], kun_gemt)
     d["retur"]["hentet"] = RETUR_HENTET
     d["omfang"] = omfang
+    d["kundeservice"] = beregn_kundeservice(UDG_SET, DAO_PAKKER)
+    ks = d["kundeservice"]
+    log(f"Kundeservice: {ks['fast_antal']} kolli meldt afsendt, men aldrig scannet hos DAO "
+        f"(over {KS_DAGE} dage) · {ks['haenger_antal']} haenger undervejs over {KS_HAENG} dage · "
+        f"{ks['leveret']} leveret · {ks['ukendt']} ikke slaaet op · af {ks['i_alt']} kolli")
     d["butikslager"] = beregn_butikslager(lager, varer, (salg or {}).get("solgt"))
     d["genopfyld"] = beregn_genopfyld(lager, varer, butikssalg, (salg or {}).get("solgt"))
     d["analyse"] = beregn_analyse(lager, varer, butikssalg, (salg or {}).get("solgt"),
@@ -1747,7 +1837,7 @@ def main():
     os.makedirs(UD, exist_ok=True)
     # Hvert område får sin egen adresse (…/butik/), så de kan starte direkte på deres eget overblik.
     for mappe, fane in [("", ""), ("varemodtagelse", "idag"), ("pluk", "koe"), ("retur", "retur"),
-                        ("helsinge", "hels"), ("butik", "butik")]:
+                        ("helsinge", "hels"), ("butik", "butik"), ("kundeservice", "ks")]:
         sti = os.path.join(UD, mappe) if mappe else UD
         os.makedirs(sti, exist_ok=True)
         with open(os.path.join(sti, "index.html"), "w", encoding="utf-8") as f:
