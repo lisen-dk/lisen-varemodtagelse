@@ -1513,6 +1513,13 @@ def top_op_historik(maks_sider):
 def beregn_ugeopfyld(aabne_raa, gemt):
     graense = (datetime.now(timezone.utc) - timedelta(days=UGE_DAGE)).strftime("%Y-%m-%d")
     lager = flytlager.del_lager(sp_get("/stock/list").get("data") or [])
+    # /stock/list baerer ikke varebilleder - de kommer fra packshots som alle
+    # andre steder paa siden.
+    for sku in lager["H"]:
+        if not lager["billede"].get(sku):
+            b = vare_billede(sku, "")
+            if b:
+                lager["billede"][sku] = b
     ordrer = [o for o in gemt.values() if (o.get("dag") or "") >= graense]
     dage = len({o["dag"] for o in ordrer}) or UGE_DAGE
     aabne = [flytlager.ordre(o) for o in aabne_raa]
