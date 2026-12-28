@@ -99,7 +99,14 @@ def http(url, data=None, headers=None, method=None, tries=4, timeout=45):
 
 # ---------------------------------------------------------------- SmartPack
 
+# Tael kaldene til SmartPack pr. endepunkt. Det er tallet, der afgoer, om
+# webhook-udloeste byg er forsvarlige - ikke sekunderne.
+SP_KALD = collections.Counter()
+
+
 def sp_get(path):
+    sti = path.split("/api/v1", 1)[1] if "/api/v1" in path else path
+    SP_KALD[sti.split("?")[0].rstrip("/") or "/"] += 1
     url = path if path.startswith("http") else SP_BASE + path
     return json.loads(http(url, headers={
         "X-SmartPack-AppId": os.environ["SMARTPACK_APP_ID"],
@@ -1764,6 +1771,10 @@ def main():
     with open(os.path.join(UD, "tider.txt"), "w", encoding="utf-8") as f:
         i_alt = sum(v for _, v in TIDER)
         f.write("sek i alt (hentefaser): %.1f\n" % i_alt)
+        f.write("SmartPack-kald i alt: %d\n" % sum(SP_KALD.values()))
+        for sti, n in SP_KALD.most_common():
+            f.write("   %-34s %4d\n" % (sti, n))
+        f.write("\n")
         for navn, v in sorted(TIDER, key=lambda x: -x[1]):
             f.write("%-16s %7.1f s  %4.1f %%\n" % (navn, v, 100 * v / i_alt if i_alt else 0))
     log("Tider: " + " · ".join(f"{n}={v}s" for n, v in sorted(TIDER, key=lambda x: -x[1])))
