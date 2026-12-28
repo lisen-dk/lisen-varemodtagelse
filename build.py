@@ -1594,40 +1594,52 @@ def krypter(data_bytes, adgangskode):
             "iv": base64.b64encode(iv).decode(), "ct": base64.b64encode(ct).decode()}
 
 
+TIDER = []
+
+
+def _t(navn, fn, *a, **k):
+    """Tager tid paa en hentefase, saa vi kan se hvor byggetiden faktisk gaar."""
+    t0 = time.time()
+    try:
+        return fn(*a, **k)
+    finally:
+        TIDER.append((navn, round(time.time() - t0, 1)))
+
+
 def main():
     adgangskode = os.environ.get("DASHBOARD_PASSWORD") or ""
     if len(adgangskode) < 6:
         sys.exit("DASHBOARD_PASSWORD mangler eller er kortere end 6 tegn.")
 
     global PACKSHOT
-    PACKSHOT = hent_packshots()
-    raw_po = hent_po()
+    PACKSHOT = _t("packshots", hent_packshots)
+    raw_po = _t("po", hent_po)
     log(f"SmartPack: {len(raw_po)} åbne indkøbsordrer (kladder er ikke med)")
-    sp_ordrer = hent_sp_ordrer()
-    lager, retur_kasser = hent_lager()
+    sp_ordrer = _t("ordrer", hent_sp_ordrer)
+    lager, retur_kasser = _t("lager", hent_lager)
     skus = {(it.get("sku") or "").strip() for o in sp_ordrer for it in (o.get("items") or []) if it.get("type") == 0}
     skus |= {(l.get("sku") or "").strip() for p in raw_po for l in (p.get("items") or [])}
     kun_hel = {sku for sku, pl in lager.items()
                if (lambda st: st["helsinge"] > 0 and st["lager"] <= 0 and st["butik"] <= 0)(placeringer(pl)[0])}
     i_butik = {sku for sku, pl in lager.items() if placeringer(pl)[0]["butik"] > 0}
-    butikssalg = hent_butikssalg()
-    salg = hent_salg()
+    butikssalg = _t("butikssalg", hent_butikssalg)
+    salg = _t("salg", hent_salg)
     solgt = salg.get("solgt") or {}
     saelger = {sku for sku, antal in sorted(solgt.items(), key=lambda kv: -kv[1])[:600] if sku in lager and antal > 0}
     alle_skus = skus | kun_hel | i_butik | saelger | set(butikssalg)
-    varer = hent_varer(alle_skus)
+    varer = _t("varer", hent_varer, alle_skus)
     raw_ordrer = sp_til_noder(sp_ordrer, lager, varer)
     log(f"SmartPack: {len(raw_ordrer)} åbne ordrer · {len(lager)} varer på lager · "
         f"{len(alle_skus & set(varer))} af {len(alle_skus)} varer med detaljer")
 
-    d = beregn(raw_po, raw_ordrer, lager, varer, salg)
-    d["retur"] = beregn_retur(hent_retur(), retur_kasser)
+    d = _t("beregn+sporing", beregn, raw_po, raw_ordrer, lager, varer, salg)
+    d["retur"] = beregn_retur(_t("retur", hent_retur), retur_kasser)
 
     # DAO: hvor er pakkerne? Baade returneringer paa vej ind og forsendelser ud.
     # Lige nu kun en maaling: vi skal se hvilke slut-haendelser der optraeder i
     # praksis, foer vi afgoer hvilken kode der betyder "ankommet hos os".
     global DAO_MAALING
-    DAO_MAALING = dao_paa_retur(d["retur"])
+    DAO_MAALING = _t("dao", dao_paa_retur, d["retur"])
     d["butikslager"] = beregn_butikslager(lager, varer, (salg or {}).get("solgt"))
     d["genopfyld"] = beregn_genopfyld(lager, varer, butikssalg, (salg or {}).get("solgt"))
     d["analyse"] = beregn_analyse(lager, varer, butikssalg, (salg or {}).get("solgt"),
@@ -1681,6 +1693,14 @@ def main():
     # Diagnose for GLS-opslaget. Kun tal og HTTP-koder, aldrig numre eller
     # noegler - filen ligger offentligt sammen med siden. Kan slettes igen,
     # naar sporingen har kort stabilt et stykke tid.
+    # Hvor gik byggetiden hen? Rene tal, ingen data - filen ligger offentligt.
+    with open(os.path.join(UD, "tider.txt"), "w", encoding="utf-8") as f:
+        i_alt = sum(v for _, v in TIDER)
+        f.write("sek i alt (hentefaser): %.1f\n" % i_alt)
+        for navn, v in sorted(TIDER, key=lambda x: -x[1]):
+            f.write("%-16s %7.1f s  %4.1f %%\n" % (navn, v, 100 * v / i_alt if i_alt else 0))
+    log("Tider: " + " · ".join(f"{n}={v}s" for n, v in sorted(TIDER, key=lambda x: -x[1])))
+
     with open(os.path.join(UD, "gls-status.txt"), "w", encoding="utf-8") as f:
         f.write(sporing.diag_tekst() + "\n")
     log(sporing.diag_tekst())
