@@ -14,8 +14,12 @@ on:
         default: alt
         type: choice
         options: [alt, drift]
-  # repository_dispatch:
-  #   types: [smartpack]          # sendes af Cloudflare-Workeren, når SmartPack melder ændringer
+  repository_dispatch:
+    types: [smartpack]            # sendes af Cloudflare-Workeren, når SmartPack melder ændringer.
+                                  # Workeren samler ændringer i 30 sek og holder mindst 20 min
+                                  # mellem kørsler (ingen om natten) – altså højst 3 byg i timen,
+                                  # uanset hvor mange hændelser SmartPack sender. Den vælger selv
+                                  # omfang: drift til daglig, alt når returneringerne er blevet gamle.
   # schedule:
   #   - cron: "23 4-18 * * *"     # sikkerhedsnet: hver time ca. kl. 06-20 dansk tid
 
@@ -53,7 +57,7 @@ jobs:
 
       - name: Hent tal og byg siden
         env:
-          OMFANG: ${{ inputs.omfang || 'alt' }}
+          OMFANG: ${{ inputs.omfang || github.event.client_payload.omfang || 'alt' }}
           SMARTPACK_APP_ID: ${{ secrets.SMARTPACK_APP_ID }}
           SMARTPACK_TOKEN: ${{ secrets.SMARTPACK_TOKEN }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
