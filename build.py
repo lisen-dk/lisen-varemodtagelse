@@ -1440,7 +1440,9 @@ KS_HAENG = int(os.environ.get("KS_HAENG") or 5)
 # Filen fyldes af den kilde, der kommer til at virke - enten retur.py, naar
 # adgangen aabnes, eller en planlagt opgave, der bruger MCP-forbindelsen.
 # Findes den ikke, viser siden feltet som ikke tilsluttet i stedet for at gaette.
-REK_FIL = os.path.join(HER, "state", "reklamationer.json")
+# Ligger i repoet, ikke i state/ - state/ overskrives af Actions-cachen ved hver
+# koersel, saa en fil lagt der ville forsvinde igen.
+REK_FIL = os.path.join(HER, "reklamationer.json")
 
 
 def hent_reklamationer():
