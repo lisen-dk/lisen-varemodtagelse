@@ -363,6 +363,32 @@ details.fold>summary:hover b{color:var(--acc)}
 .d3.ord b{color:#2b5580}
 .d3-und b.d3-ja{font-size:17px;font-weight:700;color:#246b2e}
 @media (prefers-color-scheme:dark){.d3.ord{background:#1d2733;border-color:#3f5a78}.d3.ord b{color:#a9cbed}.d3-und b.d3-ja{color:#a8dcb2}}
+.ugeliste{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ugk{display:grid;grid-template-columns:120px 56px minmax(0,1.5fr) auto auto auto auto;gap:10px 16px;
+  align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:11px 14px}
+.ugk-pl b{display:block;font-size:21px;font-weight:600;line-height:1.1;letter-spacing:-.01em}
+.ugk-pl span{font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.07em}
+.ugk-img{width:56px;height:56px;object-fit:cover;border-radius:7px;border:1px solid var(--line)}
+.ugk-img.tom{background:var(--line2)}
+.ugk-h b{font-size:13.5px;display:block}
+.ugk-h .sub{font-size:11px;color:var(--ink3)}
+.ugk-t{text-align:right;white-space:nowrap}
+.ugk-t b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.ugk-t b.sv{color:var(--ink3);font-weight:400}
+.ugk-t span{font-size:10.5px;color:var(--ink3)}
+.ugk-ok{font:inherit;font-size:12.5px;font-weight:600;color:#246b2e;background:#f4faf5;border:1px solid #9fd0a8;
+  border-radius:99px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+.ugk-ok:hover{background:#246b2e;color:#fff;border-color:#246b2e}
+.ugefiltre{margin:14px 0 0}
+.ugefortryd{margin:12px 0 0;font-size:12.5px;color:var(--ink2)}
+.ugefortryd button{font:inherit;font-size:12.5px;font-weight:600;color:var(--acc);background:none;
+  border:1px solid currentColor;border-radius:99px;padding:3px 11px;margin-left:8px;cursor:pointer}
+@media (prefers-color-scheme:dark){.ugk-ok{background:#1d2f21;border-color:#39603f;color:#a8dcb2}}
+@media (max-width:860px){
+  .ugk{grid-template-columns:96px 48px minmax(0,1fr);gap:8px 12px}
+  .ugk-t{grid-column:span 1;text-align:left}
+  .ugk-ok{grid-column:1/-1;width:100%}
+}
 .ksliste{display:flex;flex-direction:column;gap:6px;padding:0 18px 16px}
 .ksr{display:grid;grid-template-columns:minmax(0,1.1fr) auto auto minmax(0,1.3fr);gap:8px 14px;
   align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
@@ -672,7 +698,7 @@ document.getElementById('laasform').addEventListener('submit', async e => {
   }
 });
 document.getElementById('opdater').addEventListener('click', () => startByg(omfangFor(katFor(state.tab).k)));
-document.getElementById('opdateralt').addEventListener('click', () => startByg('alt'));
+document.getElementById('opdateralt').addEventListener('click', () => startByg(state.tab === 'uge' ? 'uge' : 'alt'));
 document.getElementById('logud').addEventListener('click', () => {
   gem(NOEGLE, null); try { sessionStorage.removeItem(NOEGLE); } catch(e){}
   location.reload();
@@ -1204,9 +1230,14 @@ function opdaterKnapper(){
     ? 'Henter alt, inkl. returneringer – et par minutter'
     : 'Henter PO\'er, ordrer, lager og sporing – ca. et minut');
   // "Alt" er kun relevant der, hvor knappen ellers springer noget over.
-  a.hidden = bygger || eget === 'alt';
+  // Paa ugeopfyldningen er den sekundaere knap en ny beregning - det er den,
+  // der henter tre ugers historik, og den skal kunne trykkes bevidst.
+  const paaUge = state.tab === 'uge';
+  a.hidden = bygger || (!paaUge && eget === 'alt');
   a.disabled = bygger;
-  a.title = 'Henter også returneringer og butikssalg – et par minutter';
+  a.textContent = paaUge ? 'Beregn på ny' : 'Alt';
+  a.title = paaUge ? 'Henter tre ugers ordrehistorik og regner opfyldningen ud – ca. et minut'
+                   : 'Henter også returneringer og butikssalg – et par minutter';
 }
 
 async function startByg(omfang){
@@ -1899,6 +1930,74 @@ function ksRad(x){
 const REK_URL = 'https://returns.revershero.com/admin/claims';
 const rekLink = t => '<a class="d3-knap" href="' + REK_URL + '" target="_blank" rel="noopener">' + t + ' →</a>';
 
+// ---------------------------------------------------------------- Ugeopfyldning
+// Flyt Lager, liste B. Beregningen koerer kun naar nogen trykker "Beregn paa ny",
+// for den henter tre ugers ordrehistorik og tager ca. et minut. Derfor viser
+// siden altid hvornaar tallene er fra - en uge gammel liste er stadig brugbar.
+const U = D.ugeopfyld || null;
+let ugeFilter = 'alle', ugeFlyttet = new Set(), ugeFortryd = null, ugeTmr = null;
+const ugeNoegle = () => 'ugeopfyld-' + ((U && U.hentet) ? U.hentet.slice(0,10) : 'ukendt');
+try { ugeFlyttet = new Set(JSON.parse(localStorage.getItem(ugeNoegle()) || '[]')); } catch(_){}
+const ugeGem = () => { try { localStorage.setItem(ugeNoegle(), JSON.stringify([...ugeFlyttet])); } catch(_){} };
+const ugeId = v => v.hal + '|' + v.pl + '|' + v.sku;
+
+function ugeKort(v){
+  const id = ugeId(v);
+  return '<div class="ugk" data-uge="' + esc(id) + '">' +
+    '<div class="ugk-pl"><b>' + esc(v.pl) + '</b><span>' + esc(v.hal) + '</span></div>' +
+    (v.billede ? '<img class="ugk-img" src="' + esc(v.billede) + '" alt="" loading="lazy">' : '<div class="ugk-img tom"></div>') +
+    '<div class="ugk-h"><b>' + esc(v.navn || v.sku) + '</b><span class="sub">' + esc(v.sku) + '</span></div>' +
+    '<div class="ugk-t"><b>' + nf(v.tag) + '</b><span>skal flyttes</span></div>' +
+    '<div class="ugk-t"><b class="sv">' + nf(v.staar) + '</b><span>står på pladsen</span></div>' +
+    '<div class="ugk-t"><b>' + nf(v.ramloese) + '</b><span>i Ramløse nu</span></div>' +
+    '<button type="button" class="ugk-ok" data-ugeok="' + esc(id) + '">Flyttet ✓</button></div>';
+}
+
+function visUgeopfyld(){
+  if (!U){
+    return '<section class="hels-panel"><div style="padding:18px">' +
+      '<h2 style="margin:0 0 8px">Ugeopfyldningen er ikke beregnet endnu</h2>' +
+      '<p class="hint" style="margin:0">Tryk <b>Beregn på ny</b> øverst. Den henter tre ugers ordrehistorik ' +
+      'og regner ud, hvad Ramløse skal fyldes op med for at dække cirka syv dages salg. Det tager omkring et minut.</p>' +
+      '</div></section>';
+  }
+  const haller = U.haller || {};
+  const alle = Object.keys(haller).sort();
+  const liste = (ugeFilter === 'alle' || ugeFilter === 'flyttede')
+    ? alle.flatMap(h => haller[h]) : (haller[ugeFilter] || []);
+  const synlig = liste.filter(v => ugeFilter === 'flyttede' ? ugeFlyttet.has(ugeId(v)) : !ugeFlyttet.has(ugeId(v)));
+  const tilbage = alle.flatMap(h => haller[h]).filter(v => !ugeFlyttet.has(ugeId(v)));
+
+  const kort = '<div class="dag3">' +
+    '<div class="d3 ' + (tilbage.length ? 'vej' : 'nu') + '">' +
+      '<span class="d3-top">Tilbage at flytte</span>' +
+      '<b>' + nf(tilbage.length) + ' <i>' + (tilbage.length === 1 ? 'plads' : 'pladser') + '</i></b>' +
+      '<span class="d3-und">' + nf(tilbage.reduce((a,v)=>a+v.tag,0)) + ' stk</span>' +
+      '<span class="d3-fod">' + (tilbage.length ? 'tryk Flyttet ✓ på hvert kort' : 'alt er flyttet — flot') + '</span></div>' +
+    '<div class="d3 tom">' +
+      '<span class="d3-top">Beregnet ud fra</span>' +
+      '<b>' + nf(U.ordrer) + ' <i>ordrer</i></b>' +
+      '<span class="d3-und">på ' + nf(U.dage) + ' dage</span>' +
+      '<span class="d3-fod">dækker ca. 7 dages salg' + (U.hentet ? ' · beregnet ' + esc(fmtTid(U.hentet)) : '') + '</span></div>' +
+    '<div class="d3 tom">' +
+      '<span class="d3-top">I alt i planen</span>' +
+      '<b>' + nf(U.i_alt) + ' <i>stk</i></b>' +
+      '<span class="d3-und">' + nf(U.varer) + ' varer</span>' +
+      '<span class="d3-fod">overtøj er holdt ude' + (U.undtaget && U.undtaget.length ? ' · ' + U.undtaget.length + ' kampagnedage udeladt' : '') + '</span></div></div>';
+
+  const knap = (k, t) => '<button type="button" class="chip' + (ugeFilter === k ? ' valgt' : '') + '" data-ugef="' + k + '">' + t + '</button>';
+  const filtre = '<div class="knaprad ugefiltre">' + knap('alle','Alle') +
+    alle.map(h => knap(h, h)).join('') + knap('flyttede','Flyttede ' + nf(ugeFlyttet.size)) + '</div>';
+
+  return kort +
+    '<p class="hint d3-kilde">Tag varen fra pladsen med <b>færrest</b> af den — så ryddes der op undervejs. ' +
+    'Butikkens lager tæller aldrig med, så ligger varen både i butikken og i Helsinge, hentes den i Helsinge.</p>' +
+    filtre +
+    (ugeFortryd ? '<div class="ugefortryd">Markeret som flyttet. <button type="button" id="ugeundo">↶ Fortryd</button></div>' : '') +
+    (synlig.length ? '<div class="ugeliste">' + synlig.map(ugeKort).join('') + '</div>'
+                   : '<div class="empty">' + (ugeFilter === 'flyttede' ? 'Ingen er markeret som flyttet endnu.' : 'Ingenting tilbage her.') + '</div>');
+}
+
 function rekKort(){
   const r = KS.rek;
   if (!r){
@@ -2100,7 +2199,7 @@ const KAT = [
   {k:'vare',  navn:'Varemodtagelse', url:'varemodtagelse', faner:['idag','prio','allepo','dage','varer','uden']},
   {k:'pluk',  navn:'Pluk & pak',     url:'pluk',           faner:['koe']},
   {k:'ret',   navn:'Retur',          url:'retur',          faner:['retur']},
-  {k:'hel',   navn:'Helsinge',       url:'helsinge',       faner:['hels','flyt','kunhel']},
+  {k:'hel',   navn:'Helsinge',       url:'helsinge',       faner:['hels','flyt','kunhel','uge']},
   {k:'but',   navn:'Butik',          url:'butik',          faner:['butik','butlager','butpop','genopfyld','analyse']},
   {k:'ks',    navn:'Kundeservice',   url:'kundeservice',   faner:['ks']},
 ];
@@ -2111,7 +2210,7 @@ function saetAdresse(k){
 }
 const FANENAVN = {idag:'I dag', prio:'Prioritet', allepo:"Alle PO'er", dage:'Ankomster', varer:'Presell-varer',
   uden:'Presell uden PO', koe:'Ordrer i kø', retur:'Returneringer', hels:'Overblik',
-  flyt:'Flyt fra Helsinge', kunhel:'Kun i Helsinge', butik:'Hent til ordrer', butlager:'Butikkens lager', butpop:'Populært lige nu', genopfyld:'Genopfyldning', analyse:'Analyse', ks:'Pakker der ikke kom af sted'};
+  flyt:'Flyt fra Helsinge', kunhel:'Kun i Helsinge', uge:'Ugeopfyldning', butik:'Hent til ordrer', butlager:'Butikkens lager', butpop:'Populært lige nu', genopfyld:'Genopfyldning', analyse:'Analyse', ks:'Pakker der ikke kom af sted'};
 let sidsteFane = {};
 try { sidsteFane = JSON.parse(localStorage.getItem('lv_faner') || '{}') || {}; } catch(_){}
 const katFor = t => KAT.find(k => k.faner.includes(t)) || KAT[0];
@@ -2120,7 +2219,7 @@ const ksTal = () => ((KS.rek && KS.rek.antal) || 0) + (KS.klar ? KS.fast_antal :
 function faneTal(t){
   return {prio:D.po.length, allepo:AP.length, dage:null, varer:D.varer.length, uden:D.uden_po.length,
     koe:koeVenter, retur:(D.retur&&D.retur.stat?D.retur.stat.ventende:0),
-    hels:H.ordrer.filter(o=>o.kun).length, flyt:F.ordrer.length, kunhel:khVar,
+    hels:H.ordrer.filter(o=>o.kun).length, flyt:F.ordrer.length, kunhel:khVar, uge:(U?U.varer:null),
     butik:B.filter(x=>x.nu>0).length, butlager:BL.produkter, butpop:(BL.populaere||[]).length, genopfyld:(GF.udsolgt_kan||0), analyse:null, ks:ksTal()}[t];
 }
 function katTal(k){
@@ -2171,7 +2270,7 @@ function render(){
     $('#fresh').innerHTML = FRESH_STD;
     $('#fresh').classList.toggle('gammel', FRESH_GAMMEL);
   }
-  $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse, ks:visKundeservice}[state.tab] || visPrio)();
+  $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse, ks:visKundeservice, uge:visUgeopfyld}[state.tab] || visPrio)();
 }
 
 document.addEventListener('click', e=>{
@@ -2196,6 +2295,19 @@ document.addEventListener('click', e=>{
   if (e.target.closest('#koe-gl')){ koeGl = !koeGl; render(); return; }
   if (e.target.closest('#ret-mere')){ returAlle = true; render(); return; }
   if (e.target.closest('#doed-mere')){ doedAlle = true; render(); return; }
+  const uf = e.target.closest('[data-ugef]');
+  if (uf){ ugeFilter = uf.dataset.ugef; render(); return; }
+  const uok = e.target.closest('[data-ugeok]');
+  if (uok){
+    const id = uok.dataset.ugeok;
+    ugeFlyttet.add(id); ugeGem(); ugeFortryd = id; render();
+    clearTimeout(ugeTmr); ugeTmr = setTimeout(()=>{ ugeFortryd = null; render(); }, 8000);
+    return;
+  }
+  if (e.target.closest('#ugeundo')){
+    if (ugeFortryd){ ugeFlyttet.delete(ugeFortryd); ugeGem(); }
+    ugeFortryd = null; clearTimeout(ugeTmr); render(); return;
+  }
   if (e.target.closest('#koe-fold')){ const luk = aabneKoe.size>0; aabneKoe = new Set(luk?[]:KOE_ORDEN);
     try{localStorage.setItem('lv_koe', JSON.stringify([...aabneKoe]))}catch(_){} render(); return; }
   const km = e.target.closest('[data-koe-mere]');

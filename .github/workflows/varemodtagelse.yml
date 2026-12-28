@@ -13,7 +13,7 @@ on:
         required: false
         default: alt
         type: choice
-        options: [alt, drift]
+        options: [alt, drift, uge]
   repository_dispatch:
     types: [smartpack]            # sendes af Cloudflare-Workeren, når SmartPack melder ændringer.
                                   # Workeren samler ændringer i 30 sek og holder mindst 20 min

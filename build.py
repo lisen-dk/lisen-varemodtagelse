@@ -48,6 +48,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+import flytlager
 import sporing
 import retur
 import dao
@@ -1444,6 +1445,60 @@ KS_HAENG = int(os.environ.get("KS_HAENG") or 5)
 # koersel, saa en fil lagt der ville forsvinde igen.
 REK_FIL = os.path.join(HER, "reklamationer.json")
 
+# ---------------------------------------------------------------- ugeopfyldning
+# Flyt Lager, liste B: fyld Ramloese op med ca. 7 dages salg fra Helsinge.
+# Reglerne staar i flytlager.py. Beregningen henter tre ugers ordrehistorik og er
+# derfor dyr (ca. et minut), saa den koerer KUN naar nogen trykker paa knappen
+# (OMFANG=uge). Resultatet gemmes og vises med sit eget tidsstempel indtil naeste
+# gang - en uge gammel opfyldningsliste er stadig brugbar, en forkert er ikke.
+UGE_FIL = os.path.join(HER, "state", "ugeopfyld.json")
+UGE_DAGE = int(os.environ.get("UGE_DAGE") or 21)
+UGE_SIDER = int(os.environ.get("UGE_SIDER") or 40)
+# Kampagnedage, der ville skaeve salgstakten. Kommasepareret, fx Black Week.
+UGE_UNDTAG = [x.strip() for x in (os.environ.get("UGE_UNDTAG") or "").split(",") if x.strip()]
+
+
+def beregn_ugeopfyld(aabne_raa):
+    graense = (datetime.now(timezone.utc) - timedelta(days=UGE_DAGE)).strftime("%Y-%m-%d")
+    raa = sp_get("/stock/list").get("data") or []
+    lager = flytlager.del_lager(raa)
+
+    hist, sider, sti = [], 0, "/order/list/?state=1,2,3,4,5,6,-10,-20,-30&orderType=1&pageSize=300&p=1"
+    while sti and sider < UGE_SIDER:
+        d = sp_get(sti)
+        raekker = d.get("data") or []
+        if not raekker:
+            break
+        hist += raekker
+        sider += 1
+        # Listen er nyeste foerst, saa vi stopper, naar siden er aeldre end vinduet.
+        if str(raekker[-1].get("orderDate") or "")[:10] < graense:
+            break
+        nxt = d.get("nextPage") or ""
+        sti = nxt.split("/api/v1", 1)[1] if "/api/v1" in nxt else nxt
+
+    ordrer = [flytlager.ordre(o) for o in hist]
+    ordrer = [o for o in ordrer if o["dag"] >= graense]
+    dage = len({o["dag"] for o in ordrer}) or UGE_DAGE
+    aabne = [flytlager.ordre(o) for o in aabne_raa]
+    raekker = flytlager.plan_uge(ordrer, aabne, lager, dage=dage, undtag_dage=UGE_UNDTAG)
+    log(f"Ugeopfyldning: {len(raekker)} varer · {sum(r['flyt'] for r in raekker)} stk · "
+        f"{len(ordrer)} ordrer paa {dage} dage ({sider} sider)")
+    return {
+        "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "dage": dage, "ordrer": len(ordrer), "undtaget": UGE_UNDTAG,
+        "i_alt": sum(r["flyt"] for r in raekker), "varer": len(raekker),
+        "haller": flytlager.pr_hal(raekker),
+    }
+
+
+def hent_ugeopfyld():
+    try:
+        d = json.load(open(UGE_FIL))
+        return d if isinstance(d, dict) and "haller" in d else None
+    except Exception:
+        return None
+
 
 def hent_reklamationer():
     """{antal, venter{...}, hentet} eller None, hvis ingen kilde har fyldt filen."""
@@ -1816,7 +1871,7 @@ def main():
     # stedet - de staar for 50 af et varmt bygs 78 sekunder og bruges kun paa
     # RETUR-siden. Knappen paa de oevrige sider beder om "drift".
     omfang = (os.environ.get("OMFANG") or "alt").strip().lower()
-    if omfang not in ("alt", "drift"):
+    if omfang not in ("alt", "drift", "uge"):
         omfang = "alt"
     log(f"Omfang: {omfang}")
 
@@ -1844,7 +1899,8 @@ def main():
     d = _t("beregn+sporing", beregn, raw_po, raw_ordrer, lager, varer, salg)
     # Returkasserne kommer fra lageret, som altid er friskt - ogsaa i drift.
     # Det er selve sagslisten og DAO-opslagene, der springes over.
-    kun_gemt = (omfang == "drift")
+    # "uge" er drift plus ugeopfyldningen - returneringerne hoerer ikke med dér.
+    kun_gemt = omfang in ("drift", "uge")
     d["retur"] = beregn_retur(_t("retur", hent_retur, kun_gemt), retur_kasser)
 
     # DAO: hvor er pakkerne? Baade returneringer paa vej ind og forsendelser ud.
@@ -1854,6 +1910,15 @@ def main():
     DAO_MAALING = _t("dao", dao_paa_retur, d["retur"], kun_gemt)
     d["retur"]["hentet"] = RETUR_HENTET
     d["omfang"] = omfang
+    if omfang == "uge":
+        u = _t("ugeopfyld", beregn_ugeopfyld, sp_ordrer)
+        try:
+            os.makedirs(os.path.dirname(UGE_FIL), exist_ok=True)
+            json.dump(u, open(UGE_FIL, "w"), separators=(",", ":"))
+        except Exception as e:
+            log(f"Kunne ikke gemme ugeopfyldningen: {e}")
+    d["ugeopfyld"] = hent_ugeopfyld()
+
     d["kundeservice"] = beregn_kundeservice(UDG_SET, DAO_PAKKER)
     ks = d["kundeservice"]
     log(f"Kundeservice: {ks['fast_antal']} kolli meldt afsendt, men aldrig scannet hos DAO "
