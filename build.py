@@ -1468,11 +1468,19 @@ def beregn_kundeservice(udg, pakker):
     KS_DIAG = ("udgaaende=%d · i DAO-state=%d · med haendelser=%d · DAO kender i alt=%d\n"
                "  laengdefordeling udgaaende: %s\n"
                "  laengdefordeling DAO-kendte: %s\n"
-               "  tilstande: %s"
+               "  tilstande: %s\n"
+               "  (type/kode -> DAO's egen tekst) x antal: %s"
                % (len(udg or {}), sum(1 for k in (udg or {}) if k in kender), med_haendelser, len(kender),
                   dict(laengder.most_common()),
                   dict(collections.Counter(len(k) for k in kender).most_common(6)),
-                  {t: len(v) for t, v in sorted(spande.items())}))
+                  {t: len(v) for t, v in sorted(spande.items())},
+                  "; ".join(
+                      "%s/%s %s = %d" % (t or "?", k or "?", (tx or "")[:34], n)
+                      for (t, k, tx), n in collections.Counter(
+                          ((pakker.get(c) or {}).get("type"), (pakker.get(c) or {}).get("kode"),
+                           (pakker.get(c) or {}).get("tekst"))
+                          for c in (udg or {}) if (pakker.get(c) or {}).get("antal")
+                      ).most_common(25))))
     fast = [x for x in spande["ikke_indleveret"] if x["alder"] >= KS_DAGE]
     haenger = [x for x in (spande["terminal"] + spande["indleveret"] + spande["ude"])
                if x["alder"] >= KS_HAENG]
