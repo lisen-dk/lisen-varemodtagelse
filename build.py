@@ -1458,32 +1458,67 @@ UGE_SIDER = int(os.environ.get("UGE_SIDER") or 40)
 UGE_UNDTAG = [x.strip() for x in (os.environ.get("UGE_UNDTAG") or "").split(",") if x.strip()]
 
 
-def beregn_ugeopfyld(aabne_raa):
-    graense = (datetime.now(timezone.utc) - timedelta(days=UGE_DAGE)).strftime("%Y-%m-%d")
-    raa = sp_get("/stock/list").get("data") or []
-    lager = flytlager.del_lager(raa)
+UGE_HIST_FIL = os.path.join(HER, "state", "ugehistorik.json")
 
-    hist, sider, sti = [], 0, "/order/list/?state=1,2,3,4,5,6,-10,-20,-30&orderType=1&pageSize=300&p=1"
-    while sti and sider < UGE_SIDER:
+
+def top_op_historik(maks_sider):
+    """Henter nye ordrer til historikken og gemmer dem.
+
+    En ordreside tager ca. 14 sekunder, og tre uger er 35 sider - naesten ni
+    minutter, hvis det skulle hentes forfra hver gang. Derfor samles historikken
+    lidt ad gangen: de normale koersler tager en side med, og saa er der sjaeldent
+    noget tilbage at hente, naar nogen trykker paa knappen.
+    """
+    graense = (datetime.now(timezone.utc) - timedelta(days=UGE_DAGE)).strftime("%Y-%m-%d")
+    gemt = {}
+    try:
+        gemt = json.load(open(UGE_HIST_FIL)) or {}
+    except Exception:
+        pass
+    nye, sider = 0, 0
+    sti = "/order/list/?state=1,2,3,4,5,6,-10,-20,-30&orderType=1&pageSize=300&p=1"
+    while sti and sider < maks_sider:
         d = sp_get(sti)
         raekker = d.get("data") or []
         if not raekker:
             break
-        hist += raekker
         sider += 1
-        # Listen er nyeste foerst, saa vi stopper, naar siden er aeldre end vinduet.
+        ukendte = 0
+        for o in raekker:
+            oid = str(o.get("id") or "")
+            dag = str(o.get("orderDate") or "")[:10]
+            if not oid or dag < graense:
+                continue
+            if oid not in gemt:
+                ukendte += 1
+            gemt[oid] = flytlager.ordre(o)
+        nye += ukendte
         if str(raekker[-1].get("orderDate") or "")[:10] < graense:
+            break
+        # Hele siden var kendt i forvejen - saa er resten laengere nede det ogsaa.
+        if ukendte == 0:
             break
         nxt = d.get("nextPage") or ""
         sti = nxt.split("/api/v1", 1)[1] if "/api/v1" in nxt else nxt
+    gemt = {k: v for k, v in gemt.items() if (v.get("dag") or "") >= graense}
+    try:
+        os.makedirs(os.path.dirname(UGE_HIST_FIL), exist_ok=True)
+        json.dump(gemt, open(UGE_HIST_FIL, "w"), separators=(",", ":"))
+    except Exception as e:
+        log(f"Kunne ikke gemme ordrehistorikken: {e}")
+    log(f"Ordrehistorik: {len(gemt)} ordrer i vinduet ({nye} nye paa {sider} sider)")
+    return gemt
 
-    ordrer = [flytlager.ordre(o) for o in hist]
-    ordrer = [o for o in ordrer if o["dag"] >= graense]
+
+def beregn_ugeopfyld(aabne_raa, gemt):
+    graense = (datetime.now(timezone.utc) - timedelta(days=UGE_DAGE)).strftime("%Y-%m-%d")
+    lager = flytlager.del_lager(sp_get("/stock/list").get("data") or [])
+    ordrer = [o for o in gemt.values() if (o.get("dag") or "") >= graense]
     dage = len({o["dag"] for o in ordrer}) or UGE_DAGE
     aabne = [flytlager.ordre(o) for o in aabne_raa]
     raekker = flytlager.plan_uge(ordrer, aabne, lager, dage=dage, undtag_dage=UGE_UNDTAG)
     log(f"Ugeopfyldning: {len(raekker)} varer · {sum(r['flyt'] for r in raekker)} stk · "
-        f"{len(ordrer)} ordrer paa {dage} dage ({sider} sider)")
+        f"{len(ordrer)} ordrer paa {dage} dage")
     return {
         "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "dage": dage, "ordrer": len(ordrer), "undtaget": UGE_UNDTAG,
@@ -1910,8 +1945,13 @@ def main():
     DAO_MAALING = _t("dao", dao_paa_retur, d["retur"], kun_gemt)
     d["retur"]["hentet"] = RETUR_HENTET
     d["omfang"] = omfang
+    # De normale koersler tager en side historik med, saa knappen sjaeldent
+    # behoever hente noget. Drift springer det over for at blive under et minut.
+    if omfang == "alt":
+        _t("historik", top_op_historik, 1)
     if omfang == "uge":
-        u = _t("ugeopfyld", beregn_ugeopfyld, sp_ordrer)
+        gemt = _t("historik", top_op_historik, UGE_SIDER)
+        u = _t("ugeopfyld", beregn_ugeopfyld, sp_ordrer, gemt)
         try:
             os.makedirs(os.path.dirname(UGE_FIL), exist_ok=True)
             json.dump(u, open(UGE_FIL, "w"), separators=(",", ":"))
