@@ -1884,6 +1884,27 @@ function ksRad(x){
 }
 
 function visKundeservice(){
+  // Sporingen er ikke altid moden nok til at udpege nogen. Se build.py: naar
+  // ingen pakke i vinduet har naaet en leveret-tilstand, er DAO's stroem stadig
+  // ved at hente historik, og "staar hos os" ville vaere en anklage uden daekning.
+  if (!KS.klar){
+    return '<div class="dag3"><div class="d3 tom">' +
+        '<span class="d3-top">Udgående pakker i vinduet</span>' +
+        '<b>' + nf(KS.i_alt) + ' <i>pakker</i></b>' +
+        '<span class="d3-und">sendt på ' + KS.dage + ' dage</span>' +
+        '<span class="d3-fod">' + nf(KS.ukendt) + ' er DAO endnu ikke spurgt om</span></div></div>' +
+      '<section class="hels-panel"><div style="padding:18px">' +
+      '<h2 style="margin:0 0 8px">Sporingen er ikke klar endnu</h2>' +
+      '<p class="hint" style="margin:0">DAO\'s hændelsesstrøm spiller stadig historik igennem. ' +
+      'Den nyeste hændelse, vi kender for en pakke, er derfor tit "forsendelse oprettet" — også for pakker, ' +
+      'der for længst er leveret. Ingen af de ' + nf(KS.i_alt) + ' pakker i vinduet har endnu nået en leveret-status, ' +
+      'og så kan siden ikke skelne mellem en pakke, der hænger, og en, vi bare ikke har hørt det sidste om. ' +
+      'Den venter derfor med at udpege nogen. Det retter sig selv, efterhånden som strømmen indhentes — ' +
+      'antallet af pakker, DAO har fortalt os om, er vokset fra 691 til ' + nf(3881) + ' på en uge.</p>' +
+      '<p class="hint" style="margin:10px 0 0"><b>Claims fra ReversHero</b> mangler også stadig — ' +
+      'deres API afviser os udefra, så det tal kan ikke hentes automatisk endnu.</p>' +
+      '</div></section>';
+  }
   const passer = x => !q || (x.nr + ' ' + x.kode).toLowerCase().includes(q);
   const fast = KS.fast.filter(passer), haeng = KS.haenger.filter(passer);
 

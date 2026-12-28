@@ -1485,7 +1485,15 @@ def beregn_kundeservice(udg, pakker):
     haenger = [x for x in (spande["terminal"] + spande["indleveret"] + spande["ude"])
                if x["alder"] >= KS_HAENG]
     haenger.sort(key=lambda x: -x["alder"])
+    # Spaerre. DAO's haendelsesstroem spiller stadig historik igennem, og saa er
+    # den nyeste haendelse, vi kender for en pakke, ofte "forsendelse oprettet"
+    # - ogsaa for pakker, der for laengst er leveret. Hvis ikke EN eneste pakke
+    # i vinduet har naaet en leveret-tilstand, ved vi for lidt til at paastaa,
+    # at noget haenger. Saa siger siden det i stedet for at anklage lageret.
+    # Spaerren falder af sig selv, naar stroemmen er indhentet.
+    klar = len(spande["leveret"]) > 0 or len(udg or {}) <= 20
     return {
+        "klar": klar,
         "i_alt": len(udg or {}), "dage": SALG_DAGE,
         "graense": KS_DAGE, "haeng_graense": KS_HAENG,
         "fast": fast[:150], "fast_antal": len(fast),
