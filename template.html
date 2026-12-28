@@ -557,6 +557,13 @@ footer{margin-top:32px;font-size:13px;color:var(--ink3);max-width:75ch}
 .topknap{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .lille{font:inherit;font-size:13px;background:var(--panel);border:1px solid var(--line);color:var(--ink2);border-radius:99px;padding:5px 12px;cursor:pointer}
 .lille:hover{border-color:var(--accent);color:var(--ink)}
+.lille.opdat{border-color:var(--acc);color:var(--acc);font-weight:600}
+.lille.opdat:disabled,.lille:disabled{opacity:.55;cursor:default}
+.lille.opdat.koerer::before{content:'';display:inline-block;width:9px;height:9px;margin-right:6px;
+  border:2px solid currentColor;border-right-color:transparent;border-radius:50%;
+  vertical-align:-1px;animation:snur .7s linear infinite}
+@keyframes snur{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.lille.opdat.koerer::before{animation:none}}
 .fresh.gammel{border-color:var(--late);color:var(--late)}
 </style>
 </head>
@@ -576,7 +583,7 @@ footer{margin-top:32px;font-size:13px;color:var(--ink3);max-width:75ch}
 <div class="wrap" id="app" hidden>
   <header class="top">
     <h1><small>Lisen.dk · lager &amp; kundeservice</small><span id="omraadenavn">Varemodtagelse</span></h1>
-    <div class="topknap"><div class="fresh" id="fresh"></div><button class="lille" id="logud" type="button">Log ud</button></div>
+    <div class="topknap"><div class="fresh" id="fresh"></div><button class="lille opdat" id="opdater" type="button" hidden></button><button class="lille" id="opdateralt" type="button" hidden>Alt</button><button class="lille" id="logud" type="button">Log ud</button></div>
   </header>
 
   <nav class="hoved" id="hovednav" aria-label="Områder"></nav>
@@ -643,6 +650,8 @@ document.getElementById('laasform').addEventListener('submit', async e => {
     document.getElementById('kode').select();
   }
 });
+document.getElementById('opdater').addEventListener('click', () => startByg(omfangFor(katFor(state.tab).k)));
+document.getElementById('opdateralt').addEventListener('click', () => startByg('alt'));
 document.getElementById('logud').addEventListener('click', () => {
   gem(NOEGLE, null); try { sessionStorage.removeItem(NOEGLE); } catch(e){}
   location.reload();
@@ -780,6 +789,8 @@ const fmtTid = s => { const d = new Date(s); return d.getDate()+'. '+MDR[d.getMo
 const alderMin = Math.round((now - new Date(D.hentet))/60000);
 $('#fresh').innerHTML = 'Opdateret <b>'+fmtTid(D.hentet)+'</b>'+(alderMin>=120?' · over '+Math.floor(alderMin/60)+' timer gammel':'');
 if (alderMin >= 120) $('#fresh').classList.add('gammel');
+// Gemmes, saa render() kan skifte mellem dette og RETUR-sidens eget stempel.
+const FRESH_STD = $('#fresh').innerHTML, FRESH_GAMMEL = alderMin >= 120;
 const FOD_KILDE = 'Alle tal kommer direkte fra SmartPack. Siden opdateres ikke af sig selv — tidspunktet øverst til højre viser, hvor gamle tallene er. Ordrenumre og PO-numre åbner i SmartPack. Mærket med transportørstatus kommer fra GLS\u2019 og PostNords Track \u0026 Trace og viser, hvor kolliene er \u2014 den forventede dato i SmartPack er jeres og rettes aldrig automatisk.';
 const FOD_IDAG = 'Dagens arbejdsliste. "Kommer i dag" er de PO\'er, hvor den forventede leveringsdato er i dag, samlet pr. leverandør. '+
   '"Tag denne først" er de forsendelser, hvor kunder allerede har bestilt varerne og venter — ældste ordre øverst. '+
@@ -1151,6 +1162,74 @@ async function hmacHex(noegleB64, besked){
   const k = await crypto.subtle.importKey('raw', b64(noegleB64), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
   const s = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(besked));
   return [...new Uint8Array(s)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// ---------------------------------------------------------------- Opdatér nu
+// Knappen beder Workeren starte et byg. Omfanget foelger den side, man staar
+// paa: returneringerne er 50 af et varmt bygs 78 sekunder og bruges kun paa
+// RETUR, saa de oevrige sider beder om "drift" og er faerdige paa et minut.
+let bygger = false, bygTmr = null;
+const omfangFor = k => (k === 'ret' ? 'alt' : 'drift');
+
+function opdaterKnapper(){
+  const b = $('#opdater'), a = $('#opdateralt');
+  if (!b) return;
+  const k = katFor(state.tab).k, eget = omfangFor(k);
+  b.hidden = false;
+  b.textContent = bygger ? 'Opdaterer…' : 'Opdatér';
+  b.classList.toggle('koerer', bygger);
+  b.disabled = bygger;
+  b.title = bygger ? 'Et byg er i gang' : (eget === 'alt'
+    ? 'Henter alt, inkl. returneringer – et par minutter'
+    : 'Henter PO\'er, ordrer, lager og sporing – ca. et minut');
+  // "Alt" er kun relevant der, hvor knappen ellers springer noget over.
+  a.hidden = bygger || eget === 'alt';
+  a.disabled = bygger;
+  a.title = 'Henter også returneringer og butikssalg – et par minutter';
+}
+
+async function startByg(omfang){
+  if (bygger) return;
+  if (!NOEGLE_B64){ toast('Log ud og ind igen for at kunne opdatere.', true); return; }
+  bygger = true; opdaterKnapper();
+  try {
+    const t = Date.now();
+    const sig = await hmacHex(NOEGLE_B64, 'byg|'+omfang+'|'+t);
+    const r = await fetch(WORKER+'/byg', {method:'POST', headers:{'Content-Type':'application/json'},
+                                          body: JSON.stringify({omfang, t, sig})});
+    let svar = {}; try { svar = await r.json(); } catch(_){}
+    if (!r.ok || !svar.ok) throw new Error(svar.fejl || ('Fejl '+r.status));
+    toast(omfang === 'alt'
+      ? 'Henter alt – det tager et par minutter. Siden genindlæses af sig selv.'
+      : 'Opdaterer – ca. et minut. Siden genindlæses af sig selv.');
+    ventPaaByg();
+  } catch(err){
+    bygger = false; opdaterKnapper();
+    toast(err.message || 'Kunne ikke starte opdateringen.', true);
+  }
+}
+
+// Der er ingen vej til at spoerge GitHub direkte herfra, saa vi poller den lille
+// offentlige sidst.json, bygget skriver til sidst. Skifter tidsstemplet, er de
+// nye tal ude, og siden hentes forfra.
+function ventPaaByg(){
+  const start = Date.now(), foer = D.hentet || '';
+  const tjek = async () => {
+    if (Date.now() - start > 7 * 60000){
+      bygger = false; opdaterKnapper();
+      toast('Opdateringen tager længere end ventet. Prøv at genindlæse siden om lidt.', true);
+      return;
+    }
+    try {
+      const r = await fetch(BASE + 'sidst.json?t=' + Date.now(), {cache: 'no-store'});
+      if (r.ok){
+        const sv = await r.json();
+        if (sv && sv.hentet && sv.hentet > foer){ location.reload(); return; }
+      }
+    } catch(_){ /* Pages kan svare 404 midt i en udrulning - proev igen */ }
+    bygTmr = setTimeout(tjek, 6000);
+  };
+  bygTmr = setTimeout(tjek, 10000);
 }
 
 async function gemDato(id){
@@ -1943,6 +2022,17 @@ function render(){
       esc(FANENAVN[t])+(c!=null?'<span class="c">'+nf(c)+'</span>':'')+'</button>';
   }).join('');
   $('#foot').innerHTML = state.tab === 'idag' ? FOD_IDAG : FOD_STD;
+  opdaterKnapper();
+  // RETUR-siden kan baere sit eget tidsstempel: en drift-opdatering henter ikke
+  // returneringerne, og saa maa siden ikke laane varemodtagelsens friskere tal.
+  const rh = (D.retur || {}).hentet;
+  if (nu.k === 'ret' && rh && rh < (D.hentet || '')){
+    $('#fresh').innerHTML = 'Retur-tallene er fra <b>' + fmtTid(rh) + '</b>';
+    $('#fresh').classList.add('gammel');
+  } else {
+    $('#fresh').innerHTML = FRESH_STD;
+    $('#fresh').classList.toggle('gammel', FRESH_GAMMEL);
+  }
   $('#view').innerHTML = ({idag:visIdag, prio:visPrio, koe:visKoe, retur:visRetur, hels:visHelsinge, allepo:visAllePO, dage:visDage, varer:visVarer, uden:visUden, flyt:visFlyt, butik:visButik, kunhel:visKunHel, butlager:visButikslager, butpop:visPopulaere, genopfyld:visGenopfyld, analyse:visAnalyse}[state.tab] || visPrio)();
 }
 
