@@ -247,7 +247,7 @@ def hent_enkelt(s, stregkoder):
 
 # ---------------------------------------------------------------- Indgang
 
-def opdater(stregkoder):
+def opdater(stregkoder, kun_gemt=False):
     """Henter nyt fra DAO og returnerer (pakker, koder).
 
     pakker: {stregkode: {kode, type, tekst, sted, tid, eta?, antal}}
@@ -258,6 +258,13 @@ def opdater(stregkoder):
         return {}, {}
     s = laes_state()
     koder = hent_koder(s)
+    if kun_gemt:
+        # Drift-opdatering: returnerer det, vi allerede ved, uden et eneste
+        # DAO-kald. Statefilen roeres ikke, saa naeste fulde byg fortsaetter,
+        # hvor stroemmen slap.
+        _tael("kun_gemt")
+        _tael("kendte_pakker", len(s["pakker"]))
+        return s["pakker"], koder
     hent_stroem(s)
     hent_enkelt(s, list(stregkoder))
     skriv_state(s)

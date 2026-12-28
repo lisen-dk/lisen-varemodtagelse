@@ -7,6 +7,13 @@ name: Varemodtagelse
 # Skal den automatiske drift tilbage, fjernes kommentartegnene nedenfor igen.
 on:
   workflow_dispatch:
+    inputs:
+      omfang:
+        description: "alt = hent alt · drift = spring returneringer og DAO over (hurtig)"
+        required: false
+        default: alt
+        type: choice
+        options: [alt, drift]
   # repository_dispatch:
   #   types: [smartpack]          # sendes af Cloudflare-Workeren, når SmartPack melder ændringer
   # schedule:
@@ -46,6 +53,7 @@ jobs:
 
       - name: Hent tal og byg siden
         env:
+          OMFANG: ${{ inputs.omfang || 'alt' }}
           SMARTPACK_APP_ID: ${{ secrets.SMARTPACK_APP_ID }}
           SMARTPACK_TOKEN: ${{ secrets.SMARTPACK_TOKEN }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}

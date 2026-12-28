@@ -223,6 +223,10 @@ RETUR_BAGUD_SIDER = int(os.environ.get("RETUR_BAGUD_SIDER") or 1)  # sider læng
 RETUR_TJEK = int(os.environ.get("RETUR_TJEK") or 60)            # ventende sager, der slås op enkeltvis
 RETUR_DOED_DAGE = int(os.environ.get("RETUR_DOED_DAGE") or 7)   # ventende så længe = kunden har nok aldrig sendt pakken
 RETUR_FIL = os.path.join(HER, "state", "retur.json")
+# Hvornaar returlisten sidst blev hentet rigtigt. En drift-opdatering roerer den
+# ikke, og saa skal RETUR-siden vise sit eget klokkeslaet i stedet for at laane
+# varemodtagelsens friskere - ellers lyver tidsstemplet.
+RETUR_HENTET = ""
 
 
 def retur_fragt(url):
@@ -245,7 +249,7 @@ def retur_sag(x):
     }
 
 
-def hent_retur():
+def hent_retur(kun_gemt=False):
     """Returpakker. Gemmes i state/retur.json og holdes ajour lidt ad gangen.
 
     Listen kan hverken filtreres på dato eller status, og en side langt nede tager
@@ -259,6 +263,7 @@ def hent_retur():
         sti = os.path.join(TEST_DIR, "returnshipments.json")
         raa = json.load(open(sti)) if os.path.exists(sti) else []
         return [retur_sag(x) for x in raa]
+    global RETUR_HENTET
     nu = datetime.now(timezone.utc)
     graense = (nu - timedelta(days=RETUR_DAGE)).strftime("%Y-%m-%d")
     vent_graense = (nu - timedelta(days=RETUR_VENT_DAGE)).strftime("%Y-%m-%d")
@@ -268,6 +273,17 @@ def hent_retur():
     except Exception:
         pass
     sager = gemt["sager"]
+    if kun_gemt:
+        # Drift-opdatering: returlisten er den dyreste enkeltfase (30 sek), og
+        # den er kun brugt paa RETUR-siden. Her laeses det gemte uden netkald,
+        # og statefilen skrives ikke - saa det fulde byg henter videre bagud,
+        # hvor det slap.
+        ud = [v for v in sager.values()
+              if (v.get("op", "")[:10] >= graense
+                  or (v.get("st") == 1 and v.get("op", "")[:10] >= vent_graense))]
+        RETUR_HENTET = gemt.get("hentet") or ""
+        log(f"Returpakker: {len(ud)} gemte sager (drift - ingen opslag, hentet {RETUR_HENTET or 'ukendt'})")
+        return ud
     nye, sider = 0, 0
 
     def laes(nr):
@@ -324,6 +340,8 @@ def hent_retur():
     gemt["sager"] = {k: v for k, v in sager.items()
                      if (v.get("op", "")[:10] >= graense
                          or (v.get("st") == 1 and v.get("op", "")[:10] >= vent_graense))}
+    gemt["hentet"] = nu.strftime("%Y-%m-%dT%H:%M:%SZ")
+    RETUR_HENTET = gemt["hentet"]
     try:
         os.makedirs(os.path.dirname(RETUR_FIL), exist_ok=True)
         json.dump(gemt, open(RETUR_FIL, "w"), separators=(",", ":"))
@@ -832,6 +850,11 @@ def vare_type(produktnavn, kategorier=None):
 # Butikssalg: SmartPacks POS-ordrer (orderType 4) er det, der er solgt i butikken.
 BUTIK_SALG_DAGE = int(os.environ.get("BUTIK_SALG_DAGE") or 14)
 BUTIK_SALG_SIDER = int(os.environ.get("BUTIK_SALG_SIDER") or 4)
+# Butikssalget er 14 dages historik og bruges kun til analysefanerne. Det kostede
+# 23 sekunder af et varmt byg paa 102 - en fjerdedel af tiden for tal, der ikke
+# aendrer sig time for time. Gemmes derfor som packshots: hoejst en gang i doegnet.
+BUTIK_SALG_FIL = os.path.join(HER, "state", "butikssalg.json")
+BUTIK_SALG_TIMER = int(os.environ.get("BUTIK_SALG_TIMER") or 12)
 
 
 def hent_butikssalg():
@@ -839,6 +862,20 @@ def hent_butikssalg():
     if TEST_DIR:
         sti = os.path.join(TEST_DIR, "butikssalg.json")
         return json.load(open(sti)) if os.path.exists(sti) else {}
+    gemt = {"hentet": "", "map": {}}
+    try:
+        gemt.update(json.load(open(BUTIK_SALG_FIL)))
+    except Exception:
+        pass
+    try:
+        frisk = (datetime.now(timezone.utc) - datetime.strptime(gemt["hentet"], "%Y-%m-%dT%H:%M:%SZ")
+                 .replace(tzinfo=timezone.utc)) < timedelta(hours=BUTIK_SALG_TIMER)
+    except ValueError:
+        frisk = False
+    if frisk and gemt["map"]:
+        log(f"Butikssalg: bruger {len(gemt['map'])} gemte varenumre (hentet {gemt['hentet']})")
+        return gemt["map"]
+
     graense = (datetime.now(timezone.utc) - timedelta(days=BUTIK_SALG_DAGE)).strftime("%Y-%m-%d")
     solgt, ordrer, sider = collections.Counter(), 0, 0
     sti = "/order/list/?orderType=4&pageSize=300&p=1"
@@ -867,6 +904,16 @@ def hent_butikssalg():
         sti = nxt.split("/api/v1", 1)[1] if "/api/v1" in nxt else nxt
     log(f"Butikssalg: {sum(solgt.values())} stk i {ordrer} butiksordrer de sidste {BUTIK_SALG_DAGE} dage "
         f"({len(solgt)} varenumre, {sider} sider)")
+    # Kun gemme et resultat, der ser rigtigt ud: en tom optaelling skyldes
+    # snarere en afvist forespoergsel end en butik uden salg i 14 dage, og den
+    # maa ikke faa lov at staa og se frisk ud i et halvt doegn.
+    if solgt:
+        try:
+            os.makedirs(os.path.dirname(BUTIK_SALG_FIL), exist_ok=True)
+            json.dump({"hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                       "map": dict(solgt)}, open(BUTIK_SALG_FIL, "w"), separators=(",", ":"))
+        except Exception as e:
+            log(f"Butikssalg: kunne ikke gemmes ({e})")
     return dict(solgt)
 
 
@@ -1336,7 +1383,7 @@ def beregn_ordrekoe(klass, var_po, detaljer=None):
     return ud
 
 
-def dao_paa_retur(r):
+def dao_paa_retur(r, kun_gemt=False):
     """Saetter DAO-tilstand paa hver ventende retursag og regner A/B/C sammen.
 
     A  leveret hos os, men SmartPack har den stadig som ventende
@@ -1353,7 +1400,7 @@ def dao_paa_retur(r):
 
     koder = {str(x.get("kode") or "") for x in ventende}
     koder.discard("")
-    pakker, _k = dao.opdater(koder)
+    pakker, _k = dao.opdater(koder, kun_gemt=kun_gemt)
 
     spande = {}
     for sag in ventende:
@@ -1611,6 +1658,15 @@ def main():
     if len(adgangskode) < 6:
         sys.exit("DASHBOARD_PASSWORD mangler eller er kortere end 6 tegn.")
 
+    # Omfang: "alt" henter alt (standard, og det de planlagte koersler bruger).
+    # "drift" springer returneringer og DAO over og laeser dem fra state i
+    # stedet - de staar for 50 af et varmt bygs 78 sekunder og bruges kun paa
+    # RETUR-siden. Knappen paa de oevrige sider beder om "drift".
+    omfang = (os.environ.get("OMFANG") or "alt").strip().lower()
+    if omfang not in ("alt", "drift"):
+        omfang = "alt"
+    log(f"Omfang: {omfang}")
+
     global PACKSHOT
     PACKSHOT = _t("packshots", hent_packshots)
     raw_po = _t("po", hent_po)
@@ -1633,13 +1689,18 @@ def main():
         f"{len(alle_skus & set(varer))} af {len(alle_skus)} varer med detaljer")
 
     d = _t("beregn+sporing", beregn, raw_po, raw_ordrer, lager, varer, salg)
-    d["retur"] = beregn_retur(_t("retur", hent_retur), retur_kasser)
+    # Returkasserne kommer fra lageret, som altid er friskt - ogsaa i drift.
+    # Det er selve sagslisten og DAO-opslagene, der springes over.
+    kun_gemt = (omfang == "drift")
+    d["retur"] = beregn_retur(_t("retur", hent_retur, kun_gemt), retur_kasser)
 
     # DAO: hvor er pakkerne? Baade returneringer paa vej ind og forsendelser ud.
     # Lige nu kun en maaling: vi skal se hvilke slut-haendelser der optraeder i
     # praksis, foer vi afgoer hvilken kode der betyder "ankommet hos os".
     global DAO_MAALING
-    DAO_MAALING = _t("dao", dao_paa_retur, d["retur"])
+    DAO_MAALING = _t("dao", dao_paa_retur, d["retur"], kun_gemt)
+    d["retur"]["hentet"] = RETUR_HENTET
+    d["omfang"] = omfang
     d["butikslager"] = beregn_butikslager(lager, varer, (salg or {}).get("solgt"))
     d["genopfyld"] = beregn_genopfyld(lager, varer, butikssalg, (salg or {}).get("solgt"))
     d["analyse"] = beregn_analyse(lager, varer, butikssalg, (salg or {}).get("solgt"),
@@ -1693,6 +1754,12 @@ def main():
     # Diagnose for GLS-opslaget. Kun tal og HTTP-koder, aldrig numre eller
     # noegler - filen ligger offentligt sammen med siden. Kan slettes igen,
     # naar sporingen har kort stabilt et stykke tid.
+    # Lille offentlig fil, som siden poller efter et tryk paa Opdatér. Kun
+    # tidsstempler og omfang - ingen tal fra forretningen, for den er ukrypteret.
+    with open(os.path.join(UD, "sidst.json"), "w", encoding="utf-8") as f:
+        json.dump({"hentet": d["hentet"], "retur": d["retur"].get("hentet") or "",
+                   "omfang": d.get("omfang") or "alt"}, f, separators=(",", ":"))
+
     # Hvor gik byggetiden hen? Rene tal, ingen data - filen ligger offentligt.
     with open(os.path.join(UD, "tider.txt"), "w", encoding="utf-8") as f:
         i_alt = sum(v for _, v in TIDER)
