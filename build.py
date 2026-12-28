@@ -1435,6 +1435,33 @@ KS_DIAG = "ikke koert"
 # naar den har ligget et par dage, er der noget at tage fat i.
 KS_DAGE = int(os.environ.get("KS_DAGE") or 2)
 KS_HAENG = int(os.environ.get("KS_HAENG") or 5)
+# Reklamationer, der venter paa godkendelse eller afvisning. ReversHeros API
+# afviser os udefra (Cloudflare 1010), saa tallet kan ikke hentes i bygget endnu.
+# Filen fyldes af den kilde, der kommer til at virke - enten retur.py, naar
+# adgangen aabnes, eller en planlagt opgave, der bruger MCP-forbindelsen.
+# Findes den ikke, viser siden feltet som ikke tilsluttet i stedet for at gaette.
+REK_FIL = os.path.join(HER, "state", "reklamationer.json")
+
+
+def hent_reklamationer():
+    """{antal, venter{...}, hentet} eller None, hvis ingen kilde har fyldt filen."""
+    try:
+        d = json.load(open(REK_FIL))
+    except Exception:
+        return None
+    if not isinstance(d, dict) or "antal" not in d:
+        return None
+    try:
+        alder = (datetime.now(timezone.utc) - datetime.strptime(d.get("hentet") or "", "%Y-%m-%dT%H:%M:%SZ")
+                 .replace(tzinfo=timezone.utc)).total_seconds() / 3600
+    except ValueError:
+        alder = None
+    # Et doegngammelt tal er vaerre end ingenting paa en arbejdsliste.
+    if alder is not None and alder > 24:
+        log(f"Reklamationer: springer over, tallet er {alder:.0f} timer gammelt")
+        return None
+    return {"antal": tal(d.get("antal")), "venter": d.get("venter") or {},
+            "hentet": d.get("hentet") or "", "kilde": d.get("kilde") or ""}
 
 
 def beregn_kundeservice(udg, pakker):
@@ -1494,6 +1521,7 @@ def beregn_kundeservice(udg, pakker):
     klar = len(spande["leveret"]) > 0 or len(udg or {}) <= 20
     return {
         "klar": klar,
+        "rek": hent_reklamationer(),
         "i_alt": len(udg or {}), "dage": SALG_DAGE,
         "graense": KS_DAGE, "haeng_graense": KS_HAENG,
         "fast": fast[:150], "fast_antal": len(fast),

@@ -349,6 +349,10 @@ details.fold>summary:hover b{color:var(--acc)}
 .ar.har .nr{color:var(--acc);font-weight:700}
 .ar.har{border-color:#9fd0a8}
 .ar-t b.nul{color:var(--ink3);font-weight:400}
+.d3.rek{border-color:#d9b8d2;background:#fcf6fb}
+.d3.rek b{color:#7a3e6d}
+.d3 b.d3-tom{color:var(--ink3);font-weight:400}
+@media (prefers-color-scheme:dark){.d3.rek{background:#2e2130;border-color:#5f4059}.d3.rek b{color:#e0b4d6}}
 .d3.ord{border-color:#a9c2dd;background:#f5f9fd}
 .d3.ord b{color:#2b5580}
 .d3-und b.d3-ja{font-size:17px;font-weight:700;color:#246b2e}
@@ -1883,12 +1887,35 @@ function ksRad(x){
                                      : '<span class="sub">DAO har intet registreret</span>') + '</div></div>';
 }
 
+function rekKort(){
+  const r = KS.rek;
+  if (!r){
+    return '<div class="d3 tom">' +
+      '<span class="d3-top">Reklamationer der venter</span>' +
+      '<b class="d3-tom">—</b>' +
+      '<span class="d3-fod">Ikke tilsluttet endnu. ReversHeros API afviser os udefra, ' +
+      'så tallet kan ikke hentes automatisk.</span></div>';
+  }
+  const v = r.venter || {};
+  const dele = Object.keys(v).map(k => nf(v[k]) + ' ' + esc(REK_NAVN[k] || k.toLowerCase()));
+  return '<div class="d3 ' + (r.antal ? 'rek' : 'tom') + '">' +
+    '<span class="d3-top">Reklamationer der venter</span>' +
+    '<b>' + nf(r.antal) + ' <i>' + (r.antal === 1 ? 'sag' : 'sager') + '</i></b>' +
+    (dele.length ? '<span class="d3-und">' + dele.join(' · ') + '</span>' : '') +
+    '<span class="d3-fod">' + (r.antal
+      ? 'venter på godkendelse eller afvisning'
+      : 'ingenting venter lige nu') +
+      (r.hentet ? ' · hentet ' + esc(fmtTid(r.hentet)) : '') + '</span></div>';
+}
+const REK_NAVN = {PENDING_APPROVAL: 'til godkendelse', PENDING_REVIEW: 'til gennemsyn',
+                  PENDING_PAYMENT: 'afventer betaling', IN_REPAIR: 'til reparation'};
+
 function visKundeservice(){
   // Sporingen er ikke altid moden nok til at udpege nogen. Se build.py: naar
   // ingen pakke i vinduet har naaet en leveret-tilstand, er DAO's stroem stadig
   // ved at hente historik, og "staar hos os" ville vaere en anklage uden daekning.
   if (!KS.klar){
-    return '<div class="dag3"><div class="d3 tom">' +
+    return '<div class="dag3">' + rekKort() + '<div class="d3 tom">' +
         '<span class="d3-top">Udgående pakker i vinduet</span>' +
         '<b>' + nf(KS.i_alt) + ' <i>pakker</i></b>' +
         '<span class="d3-und">sendt på ' + KS.dage + ' dage</span>' +
@@ -1908,7 +1935,7 @@ function visKundeservice(){
   const passer = x => !q || (x.nr + ' ' + x.kode).toLowerCase().includes(q);
   const fast = KS.fast.filter(passer), haeng = KS.haenger.filter(passer);
 
-  const kort = '<div class="dag3">' +
+  const kort = '<div class="dag3">' + rekKort() +
     '<div class="d3 ' + (KS.fast_antal ? 'sen' : 'tom') + '">' +
       '<span class="d3-top">Meldt afsendt — aldrig scannet hos DAO</span>' +
       '<b>' + nf(KS.fast_antal) + ' <i>' + (KS.fast_antal === 1 ? 'pakke' : 'pakker') + '</i></b>' +
@@ -2074,15 +2101,17 @@ const FANENAVN = {idag:'I dag', prio:'Prioritet', allepo:"Alle PO'er", dage:'Ank
 let sidsteFane = {};
 try { sidsteFane = JSON.parse(localStorage.getItem('lv_faner') || '{}') || {}; } catch(_){}
 const katFor = t => KAT.find(k => k.faner.includes(t)) || KAT[0];
+// Tallet paa fanen: reklamationer plus de pakker, vi tør udpege.
+const ksTal = () => ((KS.rek && KS.rek.antal) || 0) + (KS.klar ? KS.fast_antal : 0);
 function faneTal(t){
   return {prio:D.po.length, allepo:AP.length, dage:null, varer:D.varer.length, uden:D.uden_po.length,
     koe:koeVenter, retur:(D.retur&&D.retur.stat?D.retur.stat.ventende:0),
     hels:H.ordrer.filter(o=>o.kun).length, flyt:F.ordrer.length, kunhel:khVar,
-    butik:B.filter(x=>x.nu>0).length, butlager:BL.produkter, butpop:(BL.populaere||[]).length, genopfyld:(GF.udsolgt_kan||0), analyse:null, ks:KS.fast_antal}[t];
+    butik:B.filter(x=>x.nu>0).length, butlager:BL.produkter, butpop:(BL.populaere||[]).length, genopfyld:(GF.udsolgt_kan||0), analyse:null, ks:ksTal()}[t];
 }
 function katTal(k){
   return {vare:D.po.length, pluk:koeVenter, ret:(D.retur&&D.retur.stat?D.retur.stat.ventende:0),
-    hel:H.ordrer.filter(o=>o.kun).length+F.ordrer.length, but:B.filter(x=>x.nu>0).length, ks:KS.fast_antal}[k];
+    hel:H.ordrer.filter(o=>o.kun).length+F.ordrer.length, but:B.filter(x=>x.nu>0).length, ks:ksTal()}[k];
 }
 function gemFane(){
   sidsteFane[katFor(state.tab).k] = state.tab;
