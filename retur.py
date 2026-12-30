@@ -166,8 +166,27 @@ def _noegler(x, praefiks="", dybde=2):
     return ud
 
 
+def mcp_probe():
+    """Er Cloudflare-spaerren bundet til /public-api/, eller rammer den hele vaerten?
+
+    Svarer en MCP-sti 401 eller 404 i stedet for 403/1010, er blokeringen
+    sti-bundet, og en MCP-rute fra bygget er farbar. Rene statuskoder - vi sender
+    ingen noegle og forsoeger ikke at komme forbi noget.
+    """
+    ud = []
+    for sti in ("/mcp", "/api/mcp", "/mcp/v1"):
+        kode, krop = _http("https://returns.revershero.com" + sti,
+                           headers={"Accept": "application/json, text/event-stream"})
+        tekst = (krop or b"")[:60].decode("utf-8", "replace").replace("\n", " ")
+        maerke = "CF-1010" if "1010" in tekst else ""
+        ud.append(f"  {sti} -> {kode} {maerke}")
+    return ud
+
+
 def probe():
     L = []
+    L.append("MCP-sti kontra Cloudflare-spaerren:")
+    L += mcp_probe()
 
     # --- ReversHero ---
     if not rh_klar():
