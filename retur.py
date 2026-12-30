@@ -177,9 +177,11 @@ def mcp_probe():
     for sti in ("/mcp", "/api/mcp", "/mcp/v1"):
         kode, krop = _http("https://returns.revershero.com" + sti,
                            headers={"Accept": "application/json, text/event-stream"})
-        tekst = (krop or b"")[:60].decode("utf-8", "replace").replace("\n", " ")
-        maerke = "CF-1010" if "1010" in tekst else ""
-        ud.append(f"  {sti} -> {kode} {maerke}")
+        raa = (krop or b"").decode("utf-8", "replace").replace("\n", " ")
+        # "1010" staar omkring tegn 95 i Cloudflares svar, saa der skal kigges
+        # paa hele kroppen - ikke bare de foerste tegn.
+        kilde = "CLOUDFLARE-1010" if "1010" in raa else ("error-10" if "cloudflare" in raa.lower() else "appen selv")
+        ud.append(f"  {sti} -> {kode} [{kilde}] {raa[:150]}")
     return ud
 
 
